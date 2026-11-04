@@ -301,7 +301,7 @@ const validarDocumentosAntesDeEnviar = () => {
 }
 
 // 12. CARGA DIRECTA A SHAREPOINT (COMENTADO PARA MODO LOCAL)
-/*
+
 async function solicitarUrlsCarga(token, archivosInfo, razonSocial) {
     const response = await apiClient.post(`api/proveedor/solicitar-urls-carga/${token}`, {
         archivos: archivosInfo,
@@ -342,7 +342,7 @@ async function subirArchivos(urls, archivosPorIndice) {
     }
     return resultados;
 }
-*/
+
 
 // 13. PRECARGA Y DOCUMENTOS OBLIGATORIOS
 function precargarDatos(data) {
@@ -561,7 +561,7 @@ async function crearRegistro() {
         let response;
         if (modo.value === 'preregistro') {
             /* // LLAMADA ORIGINAL SHAREPOINT:*/
-            response = await apiClient.post(`api/proveedor/completar-registro-carga-directa/${token}`, bodyFinalSharePoint); 
+            response = await apiClient.post(`api/proveedor/registro/completar-registro-carga-directa/${token}`, bodyFinalSharePoint); 
 
             // LLAMADA LOCAL MONGODB + CLOUDINARY:
             /* response = await apiClient.put(

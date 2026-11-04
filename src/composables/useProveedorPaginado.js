@@ -21,7 +21,7 @@ export function useProveedoresPaginados(limit = 10) {
             const params = { limit }
             if (skipToken) params.skipToken = skipToken
 
-            const response = await apiClient.get('/api/proveedor', { params, headers })
+            const response = await apiClient.get('/api/proveedor/buscar', { params, headers })
             const { data, hasMore: hasMoreData, nextSkipToken: nextToken } = response.data
 
             if (!skipToken) {
