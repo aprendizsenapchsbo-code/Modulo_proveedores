@@ -210,28 +210,63 @@ const getColorDocumento = (tipo) => {
 };
 
 // Función para abrir el documento en una nueva pestaña
-const abrirDocumento = (url) => {
+// VULN-002: el backend exigirá sesión, así que se pide con fetch + x-token
+// y se abre el blob (igual que en Dashboard.vue), con noopener.
+const abrirDocumento = async (url) => {
     if (!url) {
         errorNotify('URL del documento no disponible')
         return;
     }
-    window.open(url, '_blank', 'noopener,noreferrer');
+
+    try {
+        const response = await fetch(url, {
+            headers: {
+                'x-token': usuarioStore.token
+            }
+        });
+
+        if (!response.ok) throw new Error('Error al obtener el documento');
+        const blob = await response.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        window.open(blobUrl, '_blank', 'noopener,noreferrer');
+
+        // Limpiar la URL después de un tiempo
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+    } catch (error) {
+        console.error(error)
+        errorNotify('No se pudo abrir el documento');
+    }
 };
 
 // Función para forzar la descarga del documento
-const descargarDocumento = (url, nombre) => {
+// VULN-002: igual que abrirDocumento, con fetch + x-token y blob.
+const descargarDocumento = async (url, nombre) => {
     if (!url) {
         errorNotify('URL del documento no disponible')
         return;
     }
-    // Crear link temporal para forzar descarga
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = nombre || 'documento';
-    link.target = 'noopener,noreferrer';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link)
+    try {
+        const response = await fetch(url, {
+            headers: {
+                'x-token': usuarioStore.token
+            }
+        });
+        if (!response.ok) throw new Error('Error al obtener el documento');
+
+        const blob = await response.blob();
+        const link = document.createElement('a');
+        const blobUrl = URL.createObjectURL(blob);
+        link.href = blobUrl;
+        link.download = nombre || 'documento';
+        link.target = 'noopener,noreferrer';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link)
+        URL.revokeObjectURL(blobUrl);
+    } catch (error) {
+        console.error(error)
+        errorNotify('No se pudo descargar el documento');
+    }
 };
 
 
