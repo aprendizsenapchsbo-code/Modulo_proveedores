@@ -4,24 +4,13 @@ import { ref, computed } from 'vue'
 const CLAVE_PERSISTENCIA = 'auth.store'
 
 /*
- * FE-001: en pinia-plugin-persistedstate v4 la opción `paths` se ignora y el
- * token terminaba guardado en localStorage. Con `pick: ['usuario']` solo se
- * persiste el usuario. Esta limpieza borra el token que haya quedado de
- * versiones anteriores; si el JSON está corrupto, se descarta la clave entera.
+ * FE-001 / FE-003: el JWT y el rol no deben quedar en localStorage. FE-001
+ * dejó de persistir el token; FE-003 quita también el usuario/rol. Esta
+ * limpieza borra lo que hayan dejado versiones anteriores.
  */
-export function limpiarTokenPersistido() {
+export function limpiarAuthPersistida() {
     if (typeof localStorage === 'undefined') return
-    try {
-        const crudo = localStorage.getItem(CLAVE_PERSISTENCIA)
-        if (!crudo) return
-        const datos = JSON.parse(crudo)
-        if (datos && Object.prototype.hasOwnProperty.call(datos, 'token')) {
-            delete datos.token
-            localStorage.setItem(CLAVE_PERSISTENCIA, JSON.stringify(datos))
-        }
-    } catch {
-        localStorage.removeItem(CLAVE_PERSISTENCIA)
-    }
+    localStorage.removeItem(CLAVE_PERSISTENCIA)
 }
 
 export const useUsuarioStore = defineStore('usuario', () => {
@@ -44,10 +33,4 @@ export const useUsuarioStore = defineStore('usuario', () => {
     }
 
     return { usuario, token, estaAutenticado, setUsuario, setToken, clearAuth  }
-}, {
-    persist: {
-        key: 'auth.store',
-        storage: localStorage,
-        pick: ['usuario']  // FE-001: nunca el token
-    }
 })

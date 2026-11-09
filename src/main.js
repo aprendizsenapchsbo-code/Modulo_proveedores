@@ -4,7 +4,7 @@ import { Quasar, Notify, Dialog, Loading } from 'quasar'
 import { router } from './routes/router.js'
 import { createPinia } from 'pinia'
 import piniaPluginPersistedstate from 'pinia-plugin-persistedstate'
-import { limpiarTokenPersistido } from './stores/usuario.js'
+import { limpiarAuthPersistida } from './stores/usuario.js'
 import { limpiarTokenProveedorPersistido } from './stores/proveedor.js'
 
 // import './style.css'
@@ -13,9 +13,9 @@ import '@quasar/extras/material-icons/material-icons.css'
 
 import 'quasar/src/css/index.sass'
 
-// FE-001 / FE-002: borrar los tokens que versiones anteriores dejaban en
-// localStorage antes de crear los stores (el plugin hidrata al primer uso).
-limpiarTokenPersistido();
+// FE-001 / FE-002 / FE-003: borrar los datos que versiones anteriores dejaban
+// en localStorage antes de crear los stores (token, usuario/rol y token de proveedor).
+limpiarAuthPersistida();
 limpiarTokenProveedorPersistido();
 
 const pinia = createPinia();

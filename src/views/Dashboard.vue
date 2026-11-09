@@ -795,7 +795,11 @@ onMounted(() => {
     iniciarPolling();
     document.addEventListener('visibilitychange', manejarVisibilidad);
 
-    cargarConfigCron();
+    // FE-003: la configuración del cron es solo para admin (el backend
+    // responde 403 a los demás); no se pide para evitar errores innecesarios.
+    if (esAdmin.value) {
+        cargarConfigCron();
+    }
 });
 
 onUnmounted(() => {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { mount } from "@vue/test-utils";
+import { mount, flushPromises } from "@vue/test-utils";
 import { setActivePinia } from "pinia";
 import { createTestingPinia } from "@pinia/testing";
 
@@ -279,6 +279,16 @@ describe('Dashboard.vue', () => {
         it('El componente se renderiza sin errores', () => {
             wrapper = mountDashboard();
             expect(wrapper.exists()).toBe(true);
+        });
+
+        it('un usuario no admin no pide la configuración del cron', async () => {
+            mockGet.mockResolvedValue({ data: { success: false } });
+
+            wrapper = mountDashboard();
+            await flushPromises();
+
+            expect(mockGet).toHaveBeenCalledWith('api/proveedor/resumen');
+            expect(mockGet).not.toHaveBeenCalledWith('api/proveedor/admin/cron-config');
         });
     })
 })

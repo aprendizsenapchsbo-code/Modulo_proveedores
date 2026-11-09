@@ -4,10 +4,9 @@ import { createPinia, setActivePinia } from 'pinia';
 import piniaPluginPersistedstate from 'pinia-plugin-persistedstate';
 
 /*
- * FE-001: el JWT no debe quedar en localStorage.
- * - La opción `paths` se ignora en pinia-plugin-persistedstate v4; se usa `pick`.
- * - El token vive solo en memoria.
- * - Se borra el token que hayan dejado versiones anteriores.
+ * FE-001 / FE-003: ni el token ni el usuario/rol deben quedar en localStorage.
+ * El rol que usa la UI viene del login y vive solo en memoria; la autoridad
+ * real es el backend.
  */
 
 // El setup global mockea localStorage con vi.fn sin almacenamiento real.
@@ -23,7 +22,7 @@ const almacen = vi.hoisted(() => {
     return datos;
 });
 
-const { limpiarTokenPersistido, useUsuarioStore } = await import('../src/stores/usuario.js');
+const { limpiarAuthPersistida, useUsuarioStore } = await import('../src/stores/usuario.js');
 
 function crearPinia() {
     // Pinia difiere los plugins hasta que una app la instala; en pruebas sin
@@ -36,44 +35,40 @@ function crearPinia() {
     return pinia;
 }
 
-describe('FE-001: el token no se persiste', () => {
+describe('FE-001 / FE-003: nada de auth en localStorage', () => {
     beforeEach(() => {
         almacen.clear();
     });
 
-    it('limpia el token viejo y conserva el usuario', () => {
+    it('borra la clave auth.store completa (token y usuario/rol)', () => {
         localStorage.setItem(
             'auth.store',
-            JSON.stringify({ usuario: { nombre: 'Ana' }, token: 'jwt-viejo' })
+            JSON.stringify({ usuario: { nombre: 'Ana', rol: 'admin' }, token: 'jwt-viejo' })
         );
 
-        limpiarTokenPersistido();
-
-        expect(JSON.parse(localStorage.getItem('auth.store'))).toEqual({
-            usuario: { nombre: 'Ana' }
-        });
-    });
-
-    it('descarta la clave si el contenido está corrupto', () => {
-        localStorage.setItem('auth.store', '{no-es-json');
-
-        limpiarTokenPersistido();
+        limpiarAuthPersistida();
 
         expect(localStorage.getItem('auth.store')).toBeNull();
     });
 
-    it('solo persiste el usuario y deja el token en memoria', async () => {
+    it('borra también una clave corrupta', () => {
+        localStorage.setItem('auth.store', '{no-es-json');
+
+        limpiarAuthPersistida();
+
+        expect(localStorage.getItem('auth.store')).toBeNull();
+    });
+
+    it('no persiste nada al guardar usuario o token', async () => {
         crearPinia();
         const store = useUsuarioStore();
 
         store.setUsuario({ nombre: 'Ana', rol: 'admin' });
         store.setToken('jwt-en-memoria');
-        store.$persist();
         await nextTick();
 
-        const guardado = JSON.parse(localStorage.getItem('auth.store'));
-        expect(guardado.usuario).toEqual({ nombre: 'Ana', rol: 'admin' });
-        expect(guardado).not.toHaveProperty('token');
+        expect(localStorage.getItem('auth.store')).toBeNull();
         expect(store.token).toBe('jwt-en-memoria');
+        expect(store.usuario.rol).toBe('admin');
     });
 });

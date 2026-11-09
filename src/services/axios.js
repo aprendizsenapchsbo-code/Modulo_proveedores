@@ -1,6 +1,7 @@
 import axios from "axios";
 import { useUsuarioStore } from "../stores/usuario.js"
 import { router } from "../routes/router.js";
+import { errorNotify } from "../composables/Notify";
 
 const apiClient = axios.create({
     baseURL: 'https://inst-sistemasproveedores-ajcue3g5hkh5dpd2.canadacentral-01.azurewebsites.net/'  /* ||   'http://localhost:3001' */,
@@ -26,6 +27,11 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
     (response) => response,
     (error) => {
+        // FE-003: avisar cuando falta permiso, sin cerrar la sesión.
+        if (error.response && error.response.status === 403) {
+            errorNotify(error.response?.data?.msg || 'No tienes permisos para esta acción');
+        }
+
         if (error.response && error.response.status === 401) {
             
             // Obtener la ruta actual antes de limpiar el store
