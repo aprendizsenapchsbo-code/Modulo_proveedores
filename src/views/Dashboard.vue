@@ -10,6 +10,7 @@ import { useConfirm } from '../composables/useConfirm.js';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import ReenvioCorreo from '../components/ReenvioCorreo.vue';
 import { exitoNotify, errorNotify, avisoNotify } from '../composables/Notify';
+import { construirUrlDocumento } from '../utils/urlDocumento.js';
 import { useProveedoresPaginados } from '../composables/useProveedorPaginado.js';
 import apiClient from '../services/axios.js';
 import logo from '../assets/img/Logo_login.png';
@@ -386,8 +387,10 @@ const getColorDocumento = (tipo) => {
 };
 
 // 9. ACCIONES SOBRE DOCUMENTOS
-const abrirDocumento = async (url) => {
-    // console.log('Documento a abrir:', url)
+const abrirDocumento = async (razonSocial, nombre) => {
+    // FE-007: la URL se construye con el origen fijo de la API; no se usa
+    // documento.url, así el JWT nunca se envía a un host externo.
+    const url = construirUrlDocumento(apiClient.defaults.baseURL, razonSocial, nombre)
     if (!url) {
         errorNotify('URL del documento no disponible')
         return;
@@ -414,7 +417,10 @@ const abrirDocumento = async (url) => {
 };
 
 // Función para forzar la descarga del documento
-const descargarDocumento = async (url, nombre) => {
+const descargarDocumento = async (razonSocial, nombre) => {
+    // FE-007: misma regla que al abrir; nunca se adjunta el JWT a una URL
+    // que venga de los datos.
+    const url = construirUrlDocumento(apiClient.defaults.baseURL, razonSocial, nombre)
     if (!url) {
         errorNotify('URL del documento no disponible')
         return;
@@ -1456,7 +1462,7 @@ onUnmounted(() => {
                                                 dense 
                                                 icon="visibility" 
                                                 color="primary" 
-                                                @click="abrirDocumento(documento.url)"
+                                                @click="abrirDocumento(formDataView.RazonSocial, documento.nombre)"
                                             >
                                                 <q-tooltip>Ver</q-tooltip>
                                             </q-btn>
@@ -1466,7 +1472,7 @@ onUnmounted(() => {
                                                 dense 
                                                 icon="download" 
                                                 color="secondary" 
-                                                @click="descargarDocumento(documento.url, documento.nombre)"
+                                                @click="descargarDocumento(formDataView.RazonSocial, documento.nombre)"
                                             >
                                                 <q-tooltip>Descargar</q-tooltip>
                                             </q-btn>
@@ -1645,7 +1651,7 @@ onUnmounted(() => {
                                                         dense
                                                         icon="visibility"
                                                         color="primary"
-                                                        @click="abrirDocumento(doc.url)"
+                                                        @click="abrirDocumento(formDataEdit.RazonSocial, doc.nombre)"
                                                     >
                                                     <q-tooltip>Ver documento</q-tooltip>
                                                     </q-btn>
@@ -1655,7 +1661,7 @@ onUnmounted(() => {
                                                         dense
                                                         icon="download"
                                                         color="secondary"
-                                                        @click="descargarDocumento(doc.url, doc.nombre)"
+                                                        @click="descargarDocumento(formDataEdit.RazonSocial, doc.nombre)"
                                                     >
                                                     <q-tooltip>Descargar</q-tooltip>
                                                     </q-btn>
