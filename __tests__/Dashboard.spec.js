@@ -1,4 +1,3 @@
-import { ref } from "vue";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount } from "@vue/test-utils";
 import { setActivePinia } from "pinia";
@@ -33,11 +32,13 @@ const localStorageMock = vi.hoisted(() => ({
 global.localStorage = localStorageMock;
 
 // Mock del composable useProveedorPaginados
+// vi.hoisted() se ejecuta antes de los imports: no se puede usar ref() de Vue
+// aquí. Se usan objetos con .value, que es lo único que el test necesita.
 const mockProveedoresPaginados = vi.hoisted(() => ({
-    proveedores: ref([]),
-    loading: ref(false),
-    hasMore: ref(true),
-    nextSkipToken: ref(null),
+    proveedores: { value: [] },
+    loading: { value: false },
+    hasMore: { value: true },
+    nextSkipToken: { value: null },
     cargarPagina: vi.fn(),
     cargarSiguiente: vi.fn(),
     recargar: vi.fn(),
@@ -45,6 +46,14 @@ const mockProveedoresPaginados = vi.hoisted(() => ({
 
 // Mock de Quasar
 vi.mock('quasar', () => ({
+    useQuasar: vi.fn(() => ({
+        loading: { show: vi.fn(), hide: vi.fn() },
+        screen: {
+            xs: false, sm: false, md: false,
+            gt: { xs: false },
+            lt: { sm: false, md: false }
+        }
+    })),
     QForm: {
         template: `<form @submit="$emit(\'submit\', $event)"><slot/></form>`,
     },
