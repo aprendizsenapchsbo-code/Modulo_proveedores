@@ -5,6 +5,7 @@ import { router } from './routes/router.js'
 import { createPinia } from 'pinia'
 import piniaPluginPersistedstate from 'pinia-plugin-persistedstate'
 import { limpiarTokenPersistido } from './stores/usuario.js'
+import { limpiarTokenProveedorPersistido } from './stores/proveedor.js'
 
 // import './style.css'
 
@@ -12,9 +13,10 @@ import '@quasar/extras/material-icons/material-icons.css'
 
 import 'quasar/src/css/index.sass'
 
-// FE-001: borrar el token que versiones anteriores dejaban en localStorage
-// antes de crear el store (el plugin hidrata al primer uso).
+// FE-001 / FE-002: borrar los tokens que versiones anteriores dejaban en
+// localStorage antes de crear los stores (el plugin hidrata al primer uso).
 limpiarTokenPersistido();
+limpiarTokenProveedorPersistido();
 
 const pinia = createPinia();
 pinia.use(piniaPluginPersistedstate)
