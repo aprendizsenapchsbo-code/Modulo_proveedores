@@ -29,18 +29,6 @@ const passwordRules = [
     val => (val && val.length > 0) || 'El campo contraseña es obligatorio'
 ]
 
-async function handleLogin() {
-    try {
-        await usuarioStore.usuario(credentials)
-
-        //lógica de redirección
-        const redirectPath = route.query.redirect || '/'
-        router.push(redirectPath)
-    } catch (error) {
-        console.error('Error al redireccionar:', error?.message || 'Error');
-    }
-}
-
 async function login() {
     loading.value = true
     try {

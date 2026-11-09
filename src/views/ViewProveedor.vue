@@ -569,12 +569,15 @@ async function crearRegistro() {
                 { headers: { 'Content-Type': 'multipart/form-data' } }
             ); */
 
-            if (response.data.success) {
+            // FE-012: si el backend responde sin éxito, avisar (no fallar en silencio).
+            if (response.data?.success) {
                 const resData = response.data.data || response.data;
                 aprobacionPreRegistroStore.setRazonSocialProveedor(resData.RazonSocial);
                 aprobacionPreRegistroStore.setPreRegistroAprobar(resData);
                 exitoNotify('Registro creado exitosamente');
                 router.push('/registro-exitoso');
+            } else {
+                errorNotify(response.data?.msg || 'No se pudo guardar el registro. Intenta de nuevo.');
             }
         } else {
             /* // LLAMADA ORIGINAL SHAREPOINT:*/
@@ -587,9 +590,11 @@ async function crearRegistro() {
                 { headers: { 'Content-Type': 'multipart/form-data' } }
             ); */
 
-            if (response.data.success) {
+            if (response.data?.success) {
                 exitoNotify('Datos actualizados exitosamente');
                 router.push('/registro-exitoso');
+            } else {
+                errorNotify(response.data?.msg || 'No se pudieron actualizar los datos. Intenta de nuevo.');
             }
         }
     } catch (error) {

@@ -27,9 +27,22 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
     (response) => response,
     (error) => {
-        // FE-003: avisar cuando falta permiso, sin cerrar la sesión.
-        if (error.response && error.response.status === 403) {
-            errorNotify(error.response?.data?.msg || 'No tienes permisos para esta acción');
+        // FE-003/FE-012: mensajes genéricos según el tipo de error.
+        if (error.response) {
+            const estado = error.response.status;
+            if (estado === 403) {
+                errorNotify(error.response?.data?.msg || 'No tienes permisos para esta acción');
+            } else if (estado === 404) {
+                errorNotify(error.response?.data?.msg || 'No se encontró el recurso solicitado');
+            } else if (estado === 409) {
+                errorNotify(error.response?.data?.msg || 'La operación no se pudo completar por un conflicto');
+            } else if (estado === 429) {
+                errorNotify('Demasiadas solicitudes. Intenta de nuevo en unos minutos');
+            } else if (estado >= 500) {
+                errorNotify('Ocurrió un error en el servidor. Intenta de nuevo');
+            }
+        } else if (error.request) {
+            errorNotify('No se pudo conectar con el servidor. Revisa tu conexión');
         }
 
         if (error.response && error.response.status === 401) {

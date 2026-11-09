@@ -544,7 +544,7 @@ async function enviarInvitacion() {
         proveedorStore.setTokenRegistro(token);
 
         exitoNotify(`¡Solicitud enviada a ${CorreoElectronico.value}. Link válido por 15 días!`);
-        recargar();
+        await recargar().catch(() => {});
 
     } catch (error) {
         console.error('Error al enviar la invitación:', error?.message || 'Error');
@@ -603,7 +603,7 @@ async function editarProveedor() {
 exitoNotify('Proveedor actualizado exitosamente');
 persistentEdit.value = false;
 nuevosDocumentosEdit.value = [];
-await recargar(); // Recargar la lista
+await recargar().catch(() => {}); // Recargar la lista
 } catch (error) {
     console.error('Error al actualizar proveedor:', error?.message || 'Error');
     errorNotify(error.response?.data?.msg || 'Error al actualizar proveedor');
@@ -632,7 +632,7 @@ async function inactivarProveedor(proveedor) {
     try {
         await apiClient.put(`/api/proveedor/inactivar-proveedor/${proveedor.RazonSocial}`);
         exitoNotify('Estado del proveedor actualizado a Inactivo')
-        recargar();
+        await recargar().catch(() => {});
     } catch (error) {
         console.error('Error al actualizar el estado del proveedor:', error?.message || 'Error');
         errorNotify(error.response?.data?.msg || 'Error al actualizar el estado del proveedor');
@@ -661,7 +661,7 @@ async function solicitarActualizacionProveedor(proveedor) {
         await apiClient.put(`api/proveedor/${proveedor.RazonSocial}/solicitar-actualizacion`);
         exitoNotify('Solicitud de actualización enviada al proveedor');
 
-        recargar(); // Recargar la lista para reflejar cambios
+        await recargar().catch(() => {}); // Recargar la lista para reflejar cambios
     } catch (error) {
         console.error('Error al solicitar actualización:', error?.message || 'Error');
         errorNotify(error.response?.data?.msg || 'Error al solicitar actualización');
@@ -780,7 +780,7 @@ function dispararBusqueda() {
             resultadosBusqueda.value = [];
             // Reiniciar paginación
             reset();
-            cargarPagina();
+            cargarPagina().catch(() => {});
         }
     }, 400);
 }
@@ -791,8 +791,12 @@ watch([textBusqueda, modelTipo, modelEstado], () => {
 });
 
 // 14. CICLO DE VIDA
-onMounted(() => {
-    cargarPagina();
+onMounted(async () => {
+    try {
+        await cargarPagina();
+    } catch {
+        // FE-012: el error ya se registra en el composable; evitar promesa rechazada.
+    }
 
     // Notificaciones: primera carga + polling + control de visibilidad
     cargarResumen();
@@ -1144,7 +1148,7 @@ onUnmounted(() => {
                             color="primary"
                             label="Cargar más proveedores"
                             :loading="loadingPaginado"
-                            @click="cargarSiguiente"
+                            @click="cargarSiguiente().catch(() => {})"
                             no-caps
                         />
                     </div>

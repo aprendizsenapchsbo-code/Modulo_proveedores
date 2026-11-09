@@ -22,6 +22,11 @@ const pinia = createPinia();
 pinia.use(piniaPluginPersistedstate)
 const myApp = createApp(App)
 
+// FE-012: manejador global de errores para evitar excepciones no capturadas.
+myApp.config.errorHandler = (err) => {
+    console.error('Error no controlado:', err?.message || 'Error');
+};
+
 myApp.use(Quasar, {
     plugins: { Notify, Dialog, Loading },
 })
