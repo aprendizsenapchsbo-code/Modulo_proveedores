@@ -733,7 +733,8 @@ onMounted(async () => {
     // 1. Intentar como token de actualización
     try {
         /* // ORIGINAL SHAREPOINT:*/
-        const response = await apiClient.get(`api/proveedor/actualizacion-token/${tokenFormUrl}`); 
+        // FE-013: la ruta real del backend es /actualizacion/:token.
+        const response = await apiClient.get(`api/proveedor/actualizacion/${tokenFormUrl}`); 
 
         // MODO LOCAL MONGODB:
         /* const response = await apiClient.get(`api/pruebas/proveedores/actualizacion-token/${tokenFormUrl}`); */

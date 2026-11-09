@@ -3,8 +3,10 @@ import { useUsuarioStore } from "../stores/usuario.js"
 import { router } from "../routes/router.js";
 import { errorNotify } from "../composables/Notify";
 
+// FE-013: la URL de la API viene de VITE_API_URL; el valor por defecto
+// mantiene el comportamiento actual si no se define la variable.
 const apiClient = axios.create({
-    baseURL: 'https://inst-sistemasproveedores-ajcue3g5hkh5dpd2.canadacentral-01.azurewebsites.net/'  /* ||   'http://localhost:3001' */,
+    baseURL: import.meta.env.VITE_API_URL || 'https://inst-sistemasproveedores-ajcue3g5hkh5dpd2.canadacentral-01.azurewebsites.net/',
     headers: {
         'Content-Type': 'application/json'
     }
