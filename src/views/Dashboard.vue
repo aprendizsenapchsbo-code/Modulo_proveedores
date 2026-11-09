@@ -406,7 +406,7 @@ const abrirDocumento = async (razonSocial, nombre) => {
         if (!response.ok) throw new Error('Error al obtener el documento');
         const blob = await response.blob();
         const blobUrl = URL.createObjectURL(blob);
-        window.open(blobUrl, '_blank');
+        window.open(blobUrl, '_blank', 'noopener,noreferrer');
 
         // Limpiar la URL después de un tiempo
         setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);

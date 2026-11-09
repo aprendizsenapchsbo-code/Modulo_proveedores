@@ -1058,7 +1058,7 @@ onMounted(async () => {
                             <p class="text-subtitle2 q-mb-xs">{{ doc.tipo }}</p>
                             <!-- Si ya existe un documento, mostrar información -->
                             <div v-if="doc.urlExistente && !doc.reemplazar" class="q-mb-sm">
-                                <a :href="doc.urlExistente" target="_blank">{{ doc.nombreExistente }}</a>
+                                <a :href="doc.urlExistente" target="_blank" rel="noopener noreferrer">{{ doc.nombreExistente }}</a>
                                 <q-btn 
                                     flat 
                                     dense 
