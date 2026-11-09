@@ -6,6 +6,7 @@ import { useProveedorStore } from '../stores/proveedor.js';
 import { useAprobarPreRegistroStore } from '../stores/aprobarPreRegistro.js';
 import { exitoNotify, errorNotify } from '../composables/Notify.js';
 import apiClient from '../services/axios.js';
+import { esNombrePdfUnico } from '../utils/archivoPdf.js';
 import logo from '../assets/img/Logo_login.png'
 
 // 2. INSTANCIAS (ruta, router, stores)
@@ -222,13 +223,11 @@ const validarArchivos = (archivos, doc) => {
     const maxArchivos = obtenerMaxArchivos(doc.tipo)
 
     const soloPdf = files.filter(
-        (file) => 
-            file.type === 'application/pdf' ||
-            file.name?.toLowerCase().endsWith('.pdf')
+        (file) => esNombrePdfUnico(file?.name)
     )
 
     if (soloPdf.length !== files.length) {
-        errorNotify('Solo se permiten archivos PDF.')
+        errorNotify('Solo se permiten archivos PDF con una sola extensión .pdf.')
     }
 
     const porPeso = soloPdf.filter((file) => file.size <= MAX_FILE_SIZE)
@@ -261,9 +260,9 @@ const asignarCertificado = (archivo, doc, index) => {
     } else {
         const file = Array.isArray(archivo) ? archivo[0] : archivo;
 
-        const esPdf = file?.type === 'application/pdf' || file?.name?.toLowerCase().endsWith('.pdf');
+        const esPdf = esNombrePdfUnico(file?.name);
         if (!esPdf) {
-            errorNotify('Solo se permiten archivos PDF.');
+            errorNotify('Solo se permiten archivos PDF con una sola extensión .pdf.');
             arr[index] = null;
             doc.archivo = arr.filter(Boolean);
             return;
