@@ -39,9 +39,29 @@ export function useReenvioCorreo() {
                 return
             }
 
-            // Reutiliza el endpoint existente /api/proveedor/buscar
-            const response = await apiClient.get('/api/proveedor/buscar')
-            const data = response.data?.data ?? response.data
+            // FE-004: /buscar pagina de verdad (máximo 200). Se recorre por
+            // páginas para no pedir la lista completa de una sola vez.
+            const LIMITE_PAGINA = 200
+            const todos = []
+            let skipToken = null
+
+            do {
+                const params = { limit: LIMITE_PAGINA }
+                if (skipToken) params.skipToken = skipToken
+
+                const response = await apiClient.get('/api/proveedor/buscar', { params })
+                const cuerpo = response.data
+                const pagina = Array.isArray(cuerpo?.data)
+                    ? cuerpo.data
+                    : (Array.isArray(cuerpo) ? cuerpo : [])
+
+                todos.push(...pagina)
+                skipToken = cuerpo?.hasMore && cuerpo?.nextSkipToken
+                    ? cuerpo.nextSkipToken
+                    : null
+            } while (skipToken)
+
+            const data = todos
 
             correos.value = data
                 .filter(p => {

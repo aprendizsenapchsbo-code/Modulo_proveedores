@@ -9,7 +9,7 @@ import { useAprobarPreRegistroStore } from '../stores/aprobarPreRegistro.js';
 import { useConfirm } from '../composables/useConfirm.js';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import ReenvioCorreo from '../components/ReenvioCorreo.vue';
-import { exitoNotify, errorNotify } from '../composables/Notify';
+import { exitoNotify, errorNotify, avisoNotify } from '../composables/Notify';
 import { useProveedoresPaginados } from '../composables/useProveedorPaginado.js';
 import apiClient from '../services/axios.js';
 import logo from '../assets/img/Logo_login.png';
@@ -677,10 +677,15 @@ async function ejecutarBusqueda() {
         if (textBusqueda.value.trim()) params.search = textBusqueda.value.trim();
         if (modelEstado.value) params.estadoProveedor = modelEstado.value;
         if (modelTipo.value) params.tipoProveedor = modelTipo.value;
+        // FE-004: la búsqueda no debe traer todos los resultados de golpe.
+        params.limit = 200;
 
         const { data } = await apiClient.get('api/proveedor/buscar', { params });
         if (data.success) {
             resultadosBusqueda.value = data.data;
+            if (data.hasMore) {
+                avisoNotify('Se muestran los primeros 200 resultados. Afina la búsqueda para ver más.');
+            }
         } else {
             errorNotify('Error en la búsqueda');
         }
@@ -1013,7 +1018,9 @@ onUnmounted(() => {
                         label="Registrar nuevo proveedor" />
                 </div>
 
-                <ReenvioCorreo/>
+                <!-- FE-004: el reenvío es una función de admin; no se muestra
+                     a otros roles para que no disparen la carga de la lista. -->
+                <ReenvioCorreo v-if="esAdmin" />
             </section>
 
             <section class="tablaProveedores">

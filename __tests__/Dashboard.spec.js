@@ -11,6 +11,7 @@ const {
     mockDelete,
     mockExitoNotify,
     mockErrorNotify,
+    mockAvisoNotify,
     mockPush
 } = vi.hoisted(() => ({
     mockGet: vi.fn(),
@@ -19,6 +20,7 @@ const {
     mockDelete: vi.fn(),
     mockExitoNotify: vi.fn(),
     mockErrorNotify: vi.fn(),
+    mockAvisoNotify: vi.fn(),
     mockPush: vi.fn(),
 }));
 
@@ -204,6 +206,7 @@ vi.mock('../src/services/axios.js', () => ({
 vi.mock('../src/composables/Notify.js', () => ({
     exitoNotify: mockExitoNotify,
     errorNotify: mockErrorNotify,
+    avisoNotify: mockAvisoNotify,
 }));
 
 vi.mock('../src/composables/useProveedorPaginado.js', () => ({
@@ -289,6 +292,15 @@ describe('Dashboard.vue', () => {
 
             expect(mockGet).toHaveBeenCalledWith('api/proveedor/resumen');
             expect(mockGet).not.toHaveBeenCalledWith('api/proveedor/admin/cron-config');
+        });
+
+        it('un usuario no admin no ve el reenvío de correos', async () => {
+            mockGet.mockResolvedValue({ data: { success: false } });
+
+            wrapper = mountDashboard();
+            await flushPromises();
+
+            expect(wrapper.text()).not.toContain('Reenviar Correo');
         });
     })
 })
