@@ -593,7 +593,7 @@ async function crearRegistro() {
             }
         }
     } catch (error) {
-        console.error('Error al guardar el registro', error);
+        console.error('Error al guardar el registro:', error?.message || 'Error');
         if (error.response?.status === 401 || error.response?.status === 403) {
             errorNotify('El enlace de registro ha expirado o ya fue utilizado.');
         } else {

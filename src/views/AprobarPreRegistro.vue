@@ -68,11 +68,8 @@ async function enviarDesicion(tipo) {
     loading.value = true;
     try {
         const url = `api/proveedor/${tipo}/pre-registro/${razonSocial}`;
-        console.log('URL:', url)
         const body = tipo === 'rechazar' ? { comentario: comentario.value } : {};
-        console.log('Cuerpo:', body)
         const response = await apiClient.post(url, body);
-        console.log('Respuesta:', response)
         exitoNotify(response.data.msg || `Proveedor ${tipo === 'aprobar' ? 'aprobado' : 'rechazado'}`);
     } catch (error) {
         errorNotify(error.response?.data?.msg || `Error al ${tipo} el proveedor`);
@@ -233,7 +230,7 @@ const abrirDocumento = async (url) => {
         // Limpiar la URL después de un tiempo
         setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
     } catch (error) {
-        console.error(error)
+        console.error('Error al abrir el documento:', error?.message || 'Error')
         errorNotify('No se pudo abrir el documento');
     }
 };
@@ -264,7 +261,7 @@ const descargarDocumento = async (url, nombre) => {
         document.body.removeChild(link)
         URL.revokeObjectURL(blobUrl);
     } catch (error) {
-        console.error(error)
+        console.error('Error al descargar el documento:', error?.message || 'Error')
         errorNotify('No se pudo descargar el documento');
     }
 };

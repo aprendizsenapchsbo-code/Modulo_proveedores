@@ -37,7 +37,7 @@ export function useProveedoresPaginados(limit = 10) {
         
         } catch (err) {
             error.value = err.response?.data?.msg || err.message || 'Error al cargar proveedores'
-            console.error('Error en cargarPagina:', err)
+            console.error('Error en cargarPagina:', err?.message || 'Error')
             throw err
         } finally {
             loading.value = false

@@ -411,7 +411,7 @@ const abrirDocumento = async (razonSocial, nombre) => {
         // Limpiar la URL después de un tiempo
         setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
     } catch (error) {
-        console.error(error)
+        console.error('Error al abrir el documento:', error?.message || 'Error')
         errorNotify('No se pudo abrir el documento');
     }
 };
@@ -444,7 +444,7 @@ const descargarDocumento = async (razonSocial, nombre) => {
         URL.revokeObjectURL(blobUrl);
 
     } catch (error) {
-        console.error(error)
+        console.error('Error al descargar el documento:', error?.message || 'Error')
         errorNotify('No se pudo descargar el documento');
     }
 };
@@ -511,7 +511,7 @@ async function crearUsuario() {
         rolUsuario.value = null;
 
     } catch (error) {
-        console.error('Error al crear el usuario:', error);
+        console.error('Error al crear el usuario:', error?.message || 'Error');
         errorNotify(error.response?.data?.msg || 'Error al crear el usuario');
     } finally {
         loadingCrearUsuario.value = false;
@@ -532,24 +532,22 @@ async function enviarInvitacion() {
             }
         })
 
-        console.log('Solicitud enviada:', respuesta.data);
         persistent.value = false
 
         const token = respuesta.data.token || respuesta.data.data?.token;
         if (!token) {
-            console.error('Token no encontrado en la respuesta', respuesta.data);
+            console.error('Token no encontrado en la respuesta');
             errorNotify('No se recibió token del servidor al enviar la invitación');
             return;
         }
 
         proveedorStore.setTokenRegistro(token);
-        console.log('Token de registro guardado:', token);
 
         exitoNotify(`¡Solicitud enviada a ${CorreoElectronico.value}. Link válido por 15 días!`);
         recargar();
 
     } catch (error) {
-        console.error('Error al enviar la invitación:', error);
+        console.error('Error al enviar la invitación:', error?.message || 'Error');
         errorNotify(error.response?.data?.msg || 'Error al enviar la invitación');
     } finally {
         loadingInvitacion.value = false;
@@ -562,7 +560,6 @@ async function editarProveedor() {
     if (loadingEdicion.value) return;  // evitar doble envío
     loadingEdicion.value = true;
     try {
-        console.log('Razón Social proveedor:', formDataEdit.value.RazonSocial);
         if (!formDataEdit.value.RazonSocial) {
         errorNotify('Error: No se encontró la razón social del proveedor');
         return;
@@ -608,7 +605,7 @@ persistentEdit.value = false;
 nuevosDocumentosEdit.value = [];
 await recargar(); // Recargar la lista
 } catch (error) {
-    console.error('Error al actualizar proveedor:', error);
+    console.error('Error al actualizar proveedor:', error?.message || 'Error');
     errorNotify(error.response?.data?.msg || 'Error al actualizar proveedor');
 } finally {
     loadingEdicion.value = false;
@@ -633,12 +630,11 @@ async function inactivarProveedor(proveedor) {
 
     $q.loading.show({ message: 'Inactivando proveedor...', spinnerColor: 'white' });
     try {
-        console.log('Actualizando estado del proveedor:', proveedor.RazonSocial);
         await apiClient.put(`/api/proveedor/inactivar-proveedor/${proveedor.RazonSocial}`);
         exitoNotify('Estado del proveedor actualizado a Inactivo')
         recargar();
     } catch (error) {
-        console.error('Error al actualizar el estado del proveedor:', error);
+        console.error('Error al actualizar el estado del proveedor:', error?.message || 'Error');
         errorNotify(error.response?.data?.msg || 'Error al actualizar el estado del proveedor');
     } finally {
         $q.loading.hide();
@@ -662,13 +658,12 @@ async function solicitarActualizacionProveedor(proveedor) {
     if (!ok) return;
 
     try {
-        console.log('Solicitando actualización para proveedor:', proveedor.RazonSocial);
         await apiClient.put(`api/proveedor/${proveedor.RazonSocial}/solicitar-actualizacion`);
         exitoNotify('Solicitud de actualización enviada al proveedor');
 
         recargar(); // Recargar la lista para reflejar cambios
     } catch (error) {
-        console.error('Error al solicitar actualización:', error);
+        console.error('Error al solicitar actualización:', error?.message || 'Error');
         errorNotify(error.response?.data?.msg || 'Error al solicitar actualización');
     }
 }
@@ -696,7 +691,7 @@ async function ejecutarBusqueda() {
             errorNotify('Error en la búsqueda');
         }
     } catch (error) {
-        console.error('Error al buscar proveedores:', error);
+        console.error('Error al buscar proveedores:', error?.message || 'Error');
         errorNotify('Error al buscar proveedores');
     } finally {
         buscando.value = false;
@@ -708,7 +703,7 @@ async function cargarConfigCron() {
         const { data } = await apiClient.get('api/proveedor/admin/cron-config');
         if (data.success) expresionCron.value = data.expresion;
     } catch (error) {
-        console.error('Error al cargar config cron:', error);
+        console.error('Error al cargar config cron:', error?.message || 'Error');
     }
 }
 
@@ -743,7 +738,7 @@ async function cargarResumen() {
             };
         }
     } catch (e) {
-        console.error('Error al cargar resumen:', e);
+        console.error('Error al cargar resumen:', e?.message || 'Error');
     } finally {
         cargandoResumen.value = false;
     }
@@ -797,8 +792,6 @@ watch([textBusqueda, modelTipo, modelEstado], () => {
 
 // 14. CICLO DE VIDA
 onMounted(() => {
-    console.log('Usuario en store:', usuarioStore.usuario);
-    console.log('Rol:', usuarioStore.usuario?.rol);
     cargarPagina();
 
     // Notificaciones: primera carga + polling + control de visibilidad

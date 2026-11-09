@@ -34,7 +34,6 @@ export const useProveedorStore = defineStore('proveedor', () => {
     }
 
     function setRazonSocialProveedor(data) {
-        console.log('Guardando razonSocialProveedor:', data);
         razonSocialProveedor.value = data;
     }
 

@@ -85,7 +85,7 @@ export function useReenvioCorreo() {
 
         } catch (err) {
             error.value = err.response?.data?.msg || err.message || 'Error al cargar los correos'
-            console.error('useReenvioCorreo – cargarCorreos:', err)
+            console.error('useReenvioCorreo – cargarCorreos:', err?.message || 'Error')
         } finally {
             loading.value = false
         }
@@ -109,7 +109,6 @@ export function useReenvioCorreo() {
             if (USAR_MOCK) {
                 // Simulación de envío exitoso con datos mock
                 await new Promise(resolve => setTimeout(resolve, 600))
-                console.log('[MOCK] Correos que se reenviarían:', seleccionados)
                 return true
             }
 
@@ -119,7 +118,7 @@ export function useReenvioCorreo() {
 
         } catch (err) {
             error.value = err.response?.data?.msg || err.message || 'Error al reenviar los correos'
-            console.error('useReenvioCorreo – reenviarSeleccionados:', err)
+            console.error('useReenvioCorreo – reenviarSeleccionados:', err?.message || 'Error')
             return false
         } finally {
             enviando.value = false

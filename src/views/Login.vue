@@ -37,7 +37,7 @@ async function handleLogin() {
         const redirectPath = route.query.redirect || '/'
         router.push(redirectPath)
     } catch (error) {
-        console.log('Error al redireccionar', error);
+        console.error('Error al redireccionar:', error?.message || 'Error');
     }
 }
 
@@ -49,9 +49,6 @@ async function login() {
             email: email.value,
             password: password.value
         });
-
-        console.log("Login exitoso: ", r.data);
-        // console.log("Token: ", r.data.data.token);
 
         usuarioStore.setUsuario(r.data.usuario); // Guardar el usuario en el store
         usuarioStore.setToken(r.data.token); // Guardar el token en el store
@@ -65,7 +62,7 @@ async function login() {
         await router.push(redirectPath)
         
     } catch (error) {
-        console.error("Error al iniciar sesión", error.response?.data || error);
+        console.error("Error al iniciar sesión:", error?.message || 'Error');
         errorNotify(error.response?.data?.msg || 'Error al iniciar sesión');
     
     } finally {
