@@ -191,6 +191,29 @@ vi.mock('quasar', () => ({
         name: 'QBtnGroup',
         template: '<div><slot /></div>',
     },
+    QMenu: {
+        name: 'QMenu',
+        template: '<div><slot /></div>',
+    },
+    QAvatar: {
+        name: 'QAvatar',
+        template: '<div><slot /></div>',
+        props: ['size', 'color', 'textColor', 'icon'],
+    },
+    QSpace: {
+        name: 'QSpace',
+        template: '<span />',
+    },
+    QSpinnerTail: {
+        name: 'QSpinnerTail',
+        template: '<span>loading</span>',
+        props: ['color', 'size'],
+    },
+    QBanner: {
+        name: 'QBanner',
+        template: '<div><slot /><slot name="avatar" /></div>',
+        props: ['rounded', 'class'],
+    },
 }));
 
 // Mocks de dependencias
@@ -236,12 +259,12 @@ describe('Dashboard.vue', () => {
     let wrapper;
 
     // Helper para montar el componente
-    function mountDashboard() {
+    function mountDashboard(rol = 'usuario') {
         const pinia = createTestingPinia({
             stubActions: false,
             initialState: {
                 usuario: {
-                    usuario: { nombre: 'Admin', rol: 'Administrador' },
+                    usuario: { nombre: 'Usuario Prueba', rol },
                     token: 'fake-token'
                 },
             },

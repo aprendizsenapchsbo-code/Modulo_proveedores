@@ -69,6 +69,6 @@ describe('FE-001 / FE-003: nada de auth en localStorage', () => {
 
         expect(localStorage.getItem('auth.store')).toBeNull();
         expect(store.token).toBe('jwt-en-memoria');
-        expect(store.usuario.rol).toBe('admin');
+        expect(store.usuario.rol).toBe('administradores');
     });
 });

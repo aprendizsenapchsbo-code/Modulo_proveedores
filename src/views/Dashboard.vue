@@ -13,6 +13,7 @@ import { exitoNotify, errorNotify, avisoNotify } from '../composables/Notify';
 import { construirUrlDocumento } from '../utils/urlDocumento.js';
 import { useProveedoresPaginados } from '../composables/useProveedorPaginado.js';
 import apiClient from '../services/axios.js';
+import { departamentosColombia, tiposDocumentoColombia, tiposDocumentoExterior, tiposCuentaBancaria } from '../data/catalogos.js';
 import logo from '../assets/img/Logo_login.png';
 
 // 2. INSTANCIAS
@@ -31,7 +32,13 @@ const passwordUsuario = ref('');
 const rolUsuario = ref(null);
 const loadingCrearUsuario = ref(false);
 const creadoConExito = ref(false);  // Controla el paso de "éxito" dentro del modal
-const rolChipColor = (rol) => rol === 'admin' ? '#3454D1' : '#6FC33D';
+const rolChipColor = (rol) => {
+    const r = String(rol || '').toLowerCase();
+    if (r === 'administradores' || r === 'admin') return '#3454D1';
+    if (r === 'oficial_cumplimiento') return '#7B1FA2';
+    if (r === 'consulta') return '#0288D1';
+    return '#6FC33D';
+};
 
 // Formulario de invitación
 const CorreoElectronico = ref('');
@@ -89,8 +96,10 @@ const emailRules = [
 ];
 
 const optionsRol = [
-    { label: 'Usuario', value: 'usuario' },
-    { label: 'Administrador', value: 'admin' }
+    { label: 'Administrador', value: 'administradores' },
+    { label: 'Oficial de Cumplimiento', value: 'oficial_cumplimiento' },
+    { label: 'Consulta', value: 'consulta' },
+    { label: 'Usuario', value: 'usuario' }
 ];
 
 const optionsTipo = [
@@ -99,6 +108,11 @@ const optionsTipo = [
 
 const optionsEstado = [
     'Invitación_enviada', 'Pre-registro', 'Registrado', 'Actualizado', 'Pendiente Actualización', 'Inactivo'
+];
+
+const optionsFiltroEstado = [
+    'Pendientes de revisión',
+    ...optionsEstado
 ];
 
 // 5. COLUMNAS DE LA TABLA
@@ -222,6 +236,20 @@ const columns = [
         props: { 'data-th': 'estadoProveedor' }
     },
     {
+        name: 'tipoRevision',
+        label: 'Tipo de revisión',
+        field: row => {
+            if (row.estadoProveedor === 'Pre-registro') return 'Prerregistro';
+            if (row.estadoProveedor === 'Pendiente Actualización') return 'Actualización';
+            return '-';
+        },
+        sortable: true,
+        align: 'center',
+        style: 'min-width: 140px',
+        headerProps: { 'data-th': 'tipoRevision' },
+        props: { 'data-th': 'tipoRevision' }
+    },
+    {
         name: 'Opciones',
         label: 'Opciones',
         field: 'Opciones',
@@ -279,14 +307,16 @@ const loadingTabla = computed(() => {
 
 // Columnas visibles
 const columnasVisibles = computed(() => {
+    const incluirTipoRevision = esOficialCumplimiento.value;
+
     // Móvil pequeño:
     if ($q.screen.xs) {
-        return ['NIT', 'RazonSocial', 'estadoProveedor', 'Opciones'];
+        return ['NIT', 'RazonSocial', ...(incluirTipoRevision ? ['tipoRevision'] : []), 'estadoProveedor', 'Opciones'];
     }
 
     // Móvil grande / tablet chica
     if ($q.screen.sm) {
-        return ['NIT', 'RazonSocial', 'Ciudad', 'estadoProveedor', 'Opciones'];
+        return ['NIT', 'RazonSocial', 'Ciudad', ...(incluirTipoRevision ? ['tipoRevision'] : []), 'estadoProveedor', 'Opciones'];
     }
 
     // Tablet / laptop chica
@@ -297,6 +327,7 @@ const columnasVisibles = computed(() => {
             'Ciudad',
             'CorreoElectronico',
             'estadoEnlace',
+            ...(incluirTipoRevision ? ['tipoRevision'] : []),
             'estadoProveedor',
             'Opciones'
         ];
@@ -316,8 +347,11 @@ const cumplimientoGeneral = computed(() => {
     return t === 0 ? 0 : Math.round((( t - resumen.value.pendientesActualizacion ) / t) * 100);
 });
 
-// ¿El usuario logueado es administrador?
-const esAdmin = computed(() => usuarioStore.usuario?.rol === 'admin');
+// Roles / permisos
+const esAdmin = computed(() => usuarioStore.esAdministrador);
+const puedeAprobar = computed(() => usuarioStore.puedeAprobar);
+const esOficialCumplimiento = computed(() => usuarioStore.esOficialCumplimiento);
+const esSoloLectura = computed(() => usuarioStore.esSoloLectura);
 
 // Feedback visual SIN parser: solo detecta campos llenos/vacíos
 const CRON_LABELS = ['Minuto', 'Hora', 'Día', 'Mes', 'Día-Sem'];
@@ -381,7 +415,8 @@ const getColorDocumento = (tipo) => {
         'COPIA DE DOCUMENTO DE IDENTIFICACION': 'warning',
         'COPIA DE DOCUMENTO DE IDENTIFICACION DEL REPRESENTANTE LEGAL': 'warning',
         '2 CERTIFICADOS COMERCIALES': 'info',
-        'ESTADOS FINANCIEROS COMPARATIVOS DE LOS (2) ÚLTIMOS AÑOS.': 'negative'
+        'ESTADOS FINANCIEROS COMPARATIVOS DE LOS (2) ÚLTIMOS AÑOS.': 'negative',
+        'EVALUACIÓN DE RIESGOS': 'deep-orange'
     };
     return colores[tipo] || 'grey-7';
 };
@@ -450,17 +485,126 @@ const descargarDocumento = async (razonSocial, nombre) => {
 };
 
 // 10. ACCIONES DE MODALES / NAVEGACION
+function normalizarProveedorParaAdmin(proveedor = {}) {
+    const tipo = proveedor.TipoContribuyente || '';
+    const esPJ = tipo === 'Persona Jurídica';
+    return {
+        ...proveedor,
+        TipoEmpresa: proveedor.TipoEmpresa ?? (esPJ ? '' : null),
+        BeneficiarioFinal: proveedor.BeneficiarioFinal ?? (tipo === 'Persona Natural' ? (proveedor.RazonSocial || '') : ''),
+        RetencionRenta: proveedor.RetencionRenta ?? 'No',
+        TarifaRenta: proveedor.TarifaRenta ?? null,
+        RetencionIVA: proveedor.RetencionIVA ?? 'No',
+        TarifaIVA: proveedor.TarifaIVA ?? null,
+        RetencionICA: proveedor.RetencionICA ?? 'No',
+        TarifaICA: proveedor.TarifaICA ?? null,
+        TieneAccionistas5: proveedor.TieneAccionistas5 ?? (esPJ ? 'No' : null),
+        AccionistasSocios: Array.isArray(proveedor.AccionistasSocios) ? proveedor.AccionistasSocios : []
+    };
+}
+
 function abrirModalVisualizar(proveedor, desdeNotificacion = false) {
-    formDataView.value = {...proveedor};
+    formDataView.value = normalizarProveedorParaAdmin(proveedor);
     modalDesdeNotificacion.value = desdeNotificacion;
     persistentView.value = true;
 }
 
+const esColombiaEdit = computed(
+    () => (formDataEdit.value.Pais || '').trim().toLowerCase() === 'colombia'
+);
+const tipoDocumentoOptionsEdit = computed(
+    () => esColombiaEdit.value ? tiposDocumentoColombia : tiposDocumentoExterior
+);
+const requiereDVEdit = computed(
+    () => esColombiaEdit.value && formDataEdit.value.TipoDocumentoProveedor === 'NIT'
+);
+
 // Función para abrir el modal de edición con datos precargados
 function abrirModalEditar(proveedor) {
-    formDataEdit.value = {...proveedor};
+    const base = normalizarProveedorParaAdmin(proveedor);
+    formDataEdit.value = {
+        ...base,
+        Pais: base.Pais || '',
+        TipoDocumentoProveedor: base.TipoDocumentoProveedor || '',
+        DV: base.DV || '',
+        NombreComercial: base.NombreComercial || '',
+        Departamento: base.Departamento || '',
+        PersonaContactoContable: base.PersonaContactoContable || '',
+        CuentaContablePorPagar: base.CuentaContablePorPagar || '',
+        CuentaContablePorCobrar: base.CuentaContablePorCobrar || '',
+        CuentaContablePorAnticipos: base.CuentaContablePorAnticipos || '',
+        ActividadEconomicaCIIU: base.ActividadEconomicaCIIU || '',
+        Tesoreria_NumeroCuentaBancaria: base.Tesoreria_NumeroCuentaBancaria || '',
+        Tesoreria_TipoCuentaBancaria: base.Tesoreria_TipoCuentaBancaria || '',
+        Tesoreria_NombreBanco: base.Tesoreria_NombreBanco || '',
+        Tesoreria_CodigoSwift: base.Tesoreria_CodigoSwift || '',
+        Tesoreria_CodigoABA: base.Tesoreria_CodigoABA || '',
+        TipoEmpresa: base.TipoEmpresa ?? '',
+        BeneficiarioFinal: base.BeneficiarioFinal ?? '',
+        RetencionRenta: base.RetencionRenta ?? 'No',
+        TarifaRenta: base.TarifaRenta ?? null,
+        RetencionIVA: base.RetencionIVA ?? 'No',
+        TarifaIVA: base.TarifaIVA ?? null,
+        RetencionICA: base.RetencionICA ?? 'No',
+        TarifaICA: base.TarifaICA ?? null,
+        TieneAccionistas5: base.TieneAccionistas5 ?? (base.TipoContribuyente === 'Persona Jurídica' ? 'No' : null),
+        AccionistasSocios: Array.isArray(base.AccionistasSocios) ? base.AccionistasSocios : []
+    };
     persistentEdit.value = true;
 }
+
+watch(() => formDataEdit.value.Pais, (nuevoPais) => {
+    if (!persistentEdit.value) return;
+    const colombia = (nuevoPais || '').trim().toLowerCase() === 'colombia';
+    if (!colombia) {
+        formDataEdit.value.DV = '';
+        formDataEdit.value.Departamento = '';
+        formDataEdit.value.Tesoreria_TipoCuentaBancaria = '';
+    } else {
+        formDataEdit.value.Tesoreria_CodigoSwift = '';
+        formDataEdit.value.Tesoreria_CodigoABA = '';
+    }
+    const opciones = tipoDocumentoOptionsEdit.value;
+    if (formDataEdit.value.TipoDocumentoProveedor && !opciones.some(o => o.value === formDataEdit.value.TipoDocumentoProveedor)) {
+        formDataEdit.value.TipoDocumentoProveedor = opciones[0]?.value || '';
+    }
+    if (!requiereDVEdit.value) {
+        formDataEdit.value.DV = '';
+    }
+});
+
+watch(() => formDataEdit.value.TipoDocumentoProveedor, () => {
+    if (!persistentEdit.value) return;
+    if (!requiereDVEdit.value) {
+        formDataEdit.value.DV = '';
+    }
+});
+
+watch(() => formDataEdit.value.TipoContribuyente, (nuevoTipo) => {
+    if (!persistentEdit.value) return;
+    if (nuevoTipo === 'Persona Natural') {
+        formDataEdit.value.TipoEmpresa = null;
+        formDataEdit.value.TieneAccionistas5 = null;
+        formDataEdit.value.AccionistasSocios = [];
+        if (!formDataEdit.value.BeneficiarioFinal) {
+            formDataEdit.value.BeneficiarioFinal = formDataEdit.value.RazonSocial || '';
+        }
+    } else if (nuevoTipo === 'Persona Jurídica') {
+        if (formDataEdit.value.TipoEmpresa === null || formDataEdit.value.TipoEmpresa === undefined) formDataEdit.value.TipoEmpresa = '';
+        if (!formDataEdit.value.TieneAccionistas5) formDataEdit.value.TieneAccionistas5 = 'No';
+        if (!Array.isArray(formDataEdit.value.AccionistasSocios)) formDataEdit.value.AccionistasSocios = [];
+    }
+});
+
+watch(() => formDataEdit.value.RetencionRenta, (v) => {
+    if ( v !== 'Sí') formDataEdit.value.TarifaRenta === null;
+})
+watch(() => formDataEdit.value.RetencionIVA, (v) => {
+    if ( v !== 'Sí') formDataEdit.value.TarifaIVA === null;
+})
+watch(() => formDataEdit.value.RetencionICA, (v) => {
+    if ( v !== 'Sí') formDataEdit.value.TarifaICA === null;
+})
 
 // Función para la navegación de la aprobación del proveedor
 function irAAprobarPreRegistro() {
@@ -668,22 +812,45 @@ async function solicitarActualizacionProveedor(proveedor) {
     }
 }
 
-// Búsqueda remota con debounce
+// Búsqueda remota con debounce y cancelación de peticiones anteriores
+const SEARCH_DEBOUNCE_MS = 200;
+let searchAbortController = null;
+
 // Función para ejecutar búsqueda en el backend
 async function ejecutarBusqueda() {
     if (!modoBusqueda.value) return;  // Seguridad
+
+    if (searchAbortController) {
+        searchAbortController.abort();
+    }
+    const controller = new AbortController();
+    searchAbortController = controller;
+
     buscando.value = true;
     try {
         const params = {};
         if (textBusqueda.value.trim()) params.search = textBusqueda.value.trim();
-        if (modelEstado.value) params.estadoProveedor = modelEstado.value;
+        if (modelEstado.value && modelEstado.value !== 'Pendientes de revisión') {
+            params.estadoProveedor = modelEstado.value;
+        }
         if (modelTipo.value) params.tipoProveedor = modelTipo.value;
         // FE-004: la búsqueda no debe traer todos los resultados de golpe.
         params.limit = 200;
 
-        const { data } = await apiClient.get('api/proveedor/buscar', { params });
+        const { data } = await apiClient.get('api/proveedor/buscar', {
+            params,
+            signal: controller.signal,
+            __busqueda: true
+        });
+
+        if (controller.signal.aborted) return;
+
         if (data.success) {
-            resultadosBusqueda.value = data.data;
+            let resultados = Array.isArray(data.data) ? data.data : [];
+            if (modelEstado.value === 'Pendientes de revisión') {
+                resultados = resultados.filter(p => ['Pre-registro', 'Pendiente Actualización'].includes(p.estadoProveedor));
+            }
+            resultadosBusqueda.value = resultados;
             if (data.hasMore) {
                 avisoNotify('Se muestran los primeros 200 resultados. Afina la búsqueda para ver más.');
             }
@@ -691,10 +858,18 @@ async function ejecutarBusqueda() {
             errorNotify('Error en la búsqueda');
         }
     } catch (error) {
+        const cancelado = controller.signal.aborted
+            || error?.name === 'CanceledError'
+            || error?.code === 'ERR_CANCELED'
+            || error?.name === 'AbortError';
+        if (cancelado) return;
+
         console.error('Error al buscar proveedores:', error?.message || 'Error');
         errorNotify('Error al buscar proveedores');
     } finally {
-        buscando.value = false;
+        if (searchAbortController === controller) {
+            buscando.value = false;
+        }
     }
 }
 
@@ -776,13 +951,18 @@ function dispararBusqueda() {
         if (modoBusqueda.value) {
             ejecutarBusqueda();
         } else {
-            // Si se limpiaron los filtros, volvemos a la paginación normal
+            // Si se limpiaron los filtros, cancelar búsqueda en curso y volver a paginación normal
+            if (searchAbortController) {
+                searchAbortController.abort();
+                searchAbortController = null;
+            }
+            buscando.value = false;
             resultadosBusqueda.value = [];
             // Reiniciar paginación
             reset();
             cargarPagina().catch(() => {});
         }
-    }, 400);
+    }, SEARCH_DEBOUNCE_MS);
 }
 
 // Observar los cambios en los filtros
@@ -792,8 +972,16 @@ watch([textBusqueda, modelTipo, modelEstado], () => {
 
 // 14. CICLO DE VIDA
 onMounted(async () => {
+    if (esOficialCumplimiento.value) {
+        modelEstado.value = 'Pendientes de revisión';
+    }
+
     try {
-        await cargarPagina();
+        if (modoBusqueda.value) {
+            await ejecutarBusqueda();
+        } else {
+            await cargarPagina();
+        }
     } catch {
         // FE-012: el error ya se registra en el composable; evitar promesa rechazada.
     }
@@ -811,6 +999,11 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+    clearTimeout(timeoutBusqueda);
+    if (searchAbortController) {
+        searchAbortController.abort();
+        searchAbortController = null;
+    }
     detenerPolling();
     document.removeEventListener('visibilitychange', manejarVisibilidad);
 });
@@ -868,8 +1061,22 @@ onUnmounted(() => {
                                 </q-item-section>
                             </q-item>
 
+                            <q-item clickable v-close-popup @click="router.push('/seguimiento-proveedores')" class="menu-admin__item">
+                                <q-item-section avatar>
+                                    <q-icon name="fact_check" color="secondary" />
+                                </q-item-section>
+                                <q-item-section>
+                                    <q-item-label class="text-weight-medium">
+                                        Seguimiento de proveedores
+                                    </q-item-label>
+                                    <q-item-label caption>
+                                        Ver vencimientos, debida diligencia y alertas
+                                    </q-item-label>
+                                </q-item-section>
+                            </q-item>
+
                             <!-- A futuro: gestionar / listar usuarios -->
-                             <!-- 
+                            <!-- 
                                 <q-item clickable v-close-popup>
                                     <q-item-section avatar><q-icon name="group" color="primary" /></q-item-section>
                                     <q-item-section><q-item-label>Gestionar usuarios</q-item-label></q-item-section>
@@ -880,7 +1087,7 @@ onUnmounted(() => {
 
                     <!-- Campana de notificaciones -->
                     <q-btn
-                        v-if="esAdmin"
+                        v-if="puedeAprobar"
                         flat
                         round
                         dense
@@ -1010,7 +1217,7 @@ onUnmounted(() => {
                         class="selectEstado" 
                         outlined 
                         v-model="modelEstado" 
-                        :options="optionsEstado"
+                        :options="optionsFiltroEstado"
                         label="Estado" 
                         clearable
                     />
@@ -1052,6 +1259,20 @@ onUnmounted(() => {
                                 <span class="texto-razon-social">
                                     {{ formatearRazonSocial(props.row.RazonSocial) }}
                                 </span>
+                            </q-td>
+                        </template>
+
+                        <!-- Personalizar columna Tipo de revisión -->
+                        <template v-slot:body-cell-tipoRevision="props">
+                            <q-td :props="props">
+                                <q-badge
+                                    v-if="props.row.estadoProveedor === 'Pre-registro' || props.row.estadoProveedor === 'Pendiente Actualización'"
+                                    :color="props.row.estadoProveedor === 'Pre-registro' ? 'orange' : 'deep-purple'"
+                                    class="q-pa-xs"
+                                >
+                                    {{ props.row.estadoProveedor === 'Pre-registro' ? 'Prerregistro' : 'Actualización' }}
+                                </q-badge>
+                                <span v-else>-</span>
                             </q-td>
                         </template>
 
@@ -1427,7 +1648,111 @@ onUnmounted(() => {
 
                             <q-separator class="q-my-md" />
 
-                            <!-- SECCIÓN 5: DOCUMENTOS -->
+                            <!-- SECCIÓN 5: DATOS CONTABLES Y TESORERÍA -->
+                            <p class="text-subtitle1 text-primary q-mb-sm text-weight-bold">Datos contables y tesorería</p>
+                            <div class="row q-col-gutter-md q-mb-md">
+                                <div class="col-12 col-md-4">
+                                    <q-input filled readonly v-model="formDataView.Pais" label="País" dense />
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <q-input filled readonly v-model="formDataView.TipoDocumentoProveedor" label="Tipo de identificación" dense />
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <q-input filled readonly v-model="formDataView.DV" label="DV" dense />
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <q-input filled readonly v-model="formDataView.NombreComercial" label="Nombre comercial" dense />
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <q-input filled readonly v-model="formDataView.Departamento" label="Departamento" dense />
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <q-input filled readonly v-model="formDataView.PersonaContactoContable" label="Persona de contacto contable" dense />
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <q-input filled readonly v-model="formDataView.ActividadEconomicaCIIU" label="Actividad económica (CIIU)" dense />
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <q-input filled readonly v-model="formDataView.CuentaContablePorPagar" label="Cuenta contable por pagar" dense />
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <q-input filled readonly v-model="formDataView.CuentaContablePorCobrar" label="Cuenta contable por cobrar" dense />
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <q-input filled readonly v-model="formDataView.CuentaContablePorAnticipos" label="Cuenta contable por anticipos" dense />
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <q-input filled readonly v-model="formDataView.Tesoreria_NombreBanco" label="Banco" dense />
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <q-input filled readonly v-model="formDataView.Tesoreria_TipoCuentaBancaria" label="Tipo de cuenta bancaria" dense />
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <q-input filled readonly v-model="formDataView.Tesoreria_NumeroCuentaBancaria" label="Número de cuenta bancaria" dense />
+                                </div>
+                                <div class="col-12 col-md-3">
+                                    <q-input filled readonly v-model="formDataView.Tesoreria_CodigoSwift" label="Código SWIFT" dense />
+                                </div>
+                                <div class="col-12 col-md-3">
+                                    <q-input filled readonly v-model="formDataView.Tesoreria_CodigoABA" label="Código ABA" dense />
+                                </div>
+                            </div>
+
+                            <q-separator class="q-my-md" />
+
+                            <p class="text-subtitle2 text-primary q-mb-sm text-weight-bold">Información tributaria y empresa</p>
+                            <div class="row q-col-gutter-md q-mb-md">
+                                <div class="col-12 col-md-4">
+                                    <q-input filled readonly v-model="formDataView.TipoEmpresa" label="Tipo de empresa (PJ)" dense />
+                                </div>
+                                <div class="col-12 col-md-8">
+                                    <q-input filled readonly v-model="formDataView.BeneficiarioFinal" label="Beneficiario final" dense />
+                                </div>
+                                <div class="col-12 col-md-3">
+                                    <q-input filled readonly v-model="formDataView.RetencionRenta" label="Retención renta" dense />
+                                </div>
+                                <div class="col-12 col-md-3">
+                                    <q-input filled readonly v-model="formDataView.TarifaRenta" label="Tarifa renta (%)" dense />
+                                </div>
+                                <div class="col-12 col-md-3">
+                                    <q-input filled readonly v-model="formDataView.RetencionIVA" label="Retención IVA" dense />
+                                </div>
+                                <div class="col-12 col-md-3">
+                                    <q-input filled readonly v-model="formDataView.TarifaIVA" label="Tarifa IVA (%)" dense />
+                                </div>
+                                <div class="col-12 col-md-3">
+                                    <q-input filled readonly v-model="formDataView.RetencionICA" label="Retención ICA" dense />
+                                </div>
+                                <div class="col-12 col-md-3">
+                                    <q-input filled readonly v-model="formDataView.TarifaICA" label="Tarifa ICA (%)" dense />
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <q-input filled readonly v-model="formDataView.TieneAccionistas5" label="Tiene accionistas/socios >= 5%" dense />
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <q-input filled readonly :model-value="(formDataView.AccionistasSocios || []).length" label="Cantidad de socios registrados" dense />
+                                </div>
+                                <div class="col-12" v-if="(formDataView.AccionistasSocios || []).length">
+                                    <q-expansion-item dense expand-separator icon="groups" label="Ver detalle de accionistas/socios">
+                                        <q-card flat bordered class="q-pa-sm bg-grey-1">
+                                            <div v-for="(s, i) in (formDataView.AccionistasSocios || [])" :key="`vs-${i}`" class="q-mb-sm">
+                                                <div class="text-caption text-weight-bold">Socio {{ i + 1 }}</div>
+                                                <div class="text-caption">Nombre/Razón social: {{ s.RazonSocialNombre || 'Sin dato' }}</div>
+                                                <div class="text-caption">Tipo persona: {{ s.TipoPersonaSocio || 'Sin dato' }} | Identificación: {{ s.TipoNumeroIdentificacion || 'Sin dato' }}</div>
+                                                <div class="text-caption">Participación: {{ s.Participacion ?? 'Sin dato' }}% | Ciudad: {{ s.Ciudad || 'Sin dato' }}</div>
+                                                <div v-if="(s.BeneficiariosFinales || []).length" class="q-ml-sm q-mt-xs">
+                                                    <div class="text-caption text-weight-medium">Beneficiarios finales: {{ s.BeneficiariosFinales.length }}</div>
+                                                </div>
+                                                <q-separator class="q-mt-sm" v-if="i < (formDataView.AccionistasSocios || []).length - 1" />
+                                            </div>
+                                        </q-card>
+                                    </q-expansion-item>
+                                </div>
+                            </div>
+
+                            <q-separator class="q-my-md" />
+
+                            <!-- SECCIÓN 6: DOCUMENTOS -->
                             <p class="text-subtitle1 text-primary q-mb-sm text-weight-bold">Documentos Adjuntos</p>
                             
                             <q-list bordered separator class="rounded-borders bg-white">
@@ -1483,14 +1808,13 @@ onUnmounted(() => {
                         <!-- Pie del Modal -->
                         <q-card-actions align="right" class="bg-grey-3">
                             <q-btn
-                                v-if="modalDesdeNotificacion && formDataView.estadoProveedor === 'Pre-registro'"
-                                label="Ir a aprobar pre-registro"
+                                v-if="puedeAprobar && ['Pre-registro', 'Pendiente Actualización'].includes(formDataView.estadoProveedor)"
+                                label="Revisar y aprobar/rechazar"
                                 color="secondary"
-                                icon="open_in_new"
+                                icon="fact_check"
                                 unelevated
                                 class="q-mr-auto"
                                 @click="irAAprobarPreRegistro"
-                                
                             />
                             <q-btn label="Cerrar" color="primary" v-close-popup unelevated />
                         </q-card-actions>
@@ -1604,6 +1928,144 @@ onUnmounted(() => {
                                     v-model="formDataEdit.TipoProveedor"
                                     :options="['Ferretería y materiales de construcción', 'EPP', 'Servicios generales', 'Suministros industriales', 'Tecnología', 'Diseño de obras civiles', 'Otro']" 
                                     label="Tipo de Proveedor" />
+                                </div>
+
+                                <p class="text-h5 text-secondary q-pt-md q-pb-md">Datos contables y tesorería</p>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.Pais" label="País" />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-select
+                                        filled
+                                        v-model="formDataEdit.TipoDocumentoProveedor"
+                                        :options="tipoDocumentoOptionsEdit"
+                                        label="Tipo de identificación"
+                                        emit-value
+                                        map-options
+                                    />
+                                </div>
+
+                                <div v-if="requiereDVEdit" class="q-mb-md">
+                                    <q-select
+                                        filled
+                                        v-model="formDataEdit.DV"
+                                        :options="['0','1','2','3','4','5','6','7','8','9']"
+                                        label="DV"
+                                        emit-value
+                                        map-options
+                                    />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.NombreComercial" label="Nombre comercial" />
+                                </div>
+
+                                <div v-if="esColombiaEdit" class="q-mb-md">
+                                    <q-select
+                                        filled
+                                        v-model="formDataEdit.Departamento"
+                                        :options="departamentosColombia"
+                                        label="Departamento"
+                                        use-input
+                                        fill-input
+                                        hide-selected
+                                        input-debounce="0"
+                                    />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.PersonaContactoContable" label="Persona de contacto contable" />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.ActividadEconomicaCIIU" label="Actividad económica (CIIU)" maxlength="4" />
+                                </div>
+
+                                <div v-if="formDataEdit.TipoContribuyente === 'Persona Jurídica'" class="q-mb-md">
+                                    <q-select
+                                        filled
+                                        v-model="formDataEdit.TipoEmpresa"
+                                        :options="['Pública', 'Privada', 'Mixta']"
+                                        label="Tipo de empresa"
+                                        emit-value
+                                        map-options
+                                    />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.BeneficiarioFinal" label="Beneficiario final" />
+                                </div>
+
+                                <p class="text-subtitle2 text-secondary q-pt-sm q-pb-sm">Información tributaria</p>
+
+                                <div class="q-mb-md">
+                                    <q-select filled v-model="formDataEdit.RetencionRenta" :options="['Sí','No']" label="Retención de renta" emit-value map-options />
+                                </div>
+                                <div v-if="formDataEdit.RetencionRenta === 'Sí'" class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.TarifaRenta" type="number" step="0.01" min="0" max="100" label="Tarifa retención de renta (%)" />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-select filled v-model="formDataEdit.RetencionIVA" :options="['Sí','No']" label="Retención de IVA" emit-value map-options />
+                                </div>
+                                <div v-if="formDataEdit.RetencionIVA === 'Sí'" class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.TarifaIVA" type="number" step="0.01" min="0" max="100" label="Tarifa retención de IVA (%)" />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-select filled v-model="formDataEdit.RetencionICA" :options="['Sí','No']" label="Retención de ICA" emit-value map-options />
+                                </div>
+                                <div v-if="formDataEdit.RetencionICA === 'Sí'" class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.TarifaICA" type="number" step="0.01" min="0" max="100" label="Tarifa retención de ICA (%)" />
+                                </div>
+
+                                <div v-if="formDataEdit.TipoContribuyente === 'Persona Jurídica'" class="q-mb-md">
+                                    <q-select filled v-model="formDataEdit.TieneAccionistas5" :options="['Sí','No']" label="Tiene accionistas/socios >= 5%" emit-value map-options />
+                                </div>
+
+                                <q-banner v-if="formDataEdit.TipoContribuyente === 'Persona Jurídica'" rounded dense class="bg-blue-1 text-dark q-mb-md">
+                                    La estructura detallada de accionistas/socios y beneficiarios finales se conserva al guardar (edítala desde el flujo de actualización del proveedor si requiere cambios complejos).
+                                </q-banner>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.CuentaContablePorPagar" label="Cuenta contable por pagar" />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.CuentaContablePorCobrar" label="Cuenta contable por cobrar" />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.CuentaContablePorAnticipos" label="Cuenta contable por anticipos" />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.Tesoreria_NombreBanco" label="Banco" />
+                                </div>
+
+                                <div v-if="esColombiaEdit" class="q-mb-md">
+                                    <q-select
+                                        filled
+                                        v-model="formDataEdit.Tesoreria_TipoCuentaBancaria"
+                                        :options="tiposCuentaBancaria"
+                                        label="Tipo de cuenta bancaria"
+                                        emit-value
+                                        map-options
+                                    />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.Tesoreria_NumeroCuentaBancaria" label="Número de cuenta bancaria" />
+                                </div>
+
+                                <div v-if="!esColombiaEdit" class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.Tesoreria_CodigoSwift" label="Código SWIFT" />
+                                </div>
+
+                                <div v-if="!esColombiaEdit" class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.Tesoreria_CodigoABA" label="Código ABA (opcional)" />
                                 </div>
 
                                 <div class="q-mb-md">

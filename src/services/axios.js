@@ -6,7 +6,7 @@ import { errorNotify } from "../composables/Notify";
 // FE-013: la URL de la API viene de VITE_API_URL; el valor por defecto
 // mantiene el comportamiento actual si no se define la variable.
 const apiClient = axios.create({
-    baseURL: import.meta.env.VITE_API_URL || 'https://inst-sistemasproveedores-ajcue3g5hkh5dpd2.canadacentral-01.azurewebsites.net/',
+    baseURL: import.meta.env.VITE_API_URL || import.meta.env.VITE_API_LOCAL,
     headers: {
         'Content-Type': 'application/json'
     }
@@ -44,7 +44,14 @@ apiClient.interceptors.response.use(
                 errorNotify('Ocurrió un error en el servidor. Intenta de nuevo');
             }
         } else if (error.request) {
-            errorNotify('No se pudo conectar con el servidor. Revisa tu conexión');
+            const esBusquedaCancelada = error?.config?.__busqueda === true
+                && (error?.code === 'ERR_CANCELED'
+                    || error?.name === 'CanceledError'
+                    || error?.name === 'AbortError'
+                    || error?.config?.signal?.aborted === true);
+            if (!esBusquedaCancelada) {
+                errorNotify('No se pudo conectar con el servidor. Revisa tu conexión');
+            }
         }
 
         if (error.response && error.response.status === 401) {

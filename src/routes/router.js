@@ -1,6 +1,6 @@
 import { createRouter, createWebHashHistory } from "vue-router";
 // import { useProveedorStore } from '../stores/proveedor.js';
-import { useUsuarioStore } from "../stores/usuario.js";
+import { useUsuarioStore, normalizarRol, ROLES } from "../stores/usuario.js";
 
 // import Login from "../views/Login.vue";
 import Dashboard from "../views/Dashboard.vue";
@@ -9,14 +9,16 @@ import ViewTokenExpirado from "../views/ViewTokenExpirado.vue";
 import registroExitoso from "../views/RegistroExitoso.vue";
 import AprobacionPreRegistro from "../views/AprobarPreRegistro.vue"
 import ActivarCuenta from "../views/ActivarCuenta.vue";
+import SeguimientoProveedores from "../views/SeguimientoProveedores.vue";
 
 const routes = [
     {path: '/', component: () => import('../views/Login.vue')},
-    {path: '/dashboard', component: Dashboard, meta: {requiresAuth: true}},
+    {path: '/dashboard', component: Dashboard, meta: {requiresAuth: true, roles: [ROLES.ADMINISTRADORES, ROLES.OFICIAL_CUMPLIMIENTO, ROLES.CONSULTA, ROLES.USUARIO]}},
+    {path: '/seguimiento-proveedores', component: SeguimientoProveedores, meta: {requiresAuth: true, roles: [ROLES.ADMINISTRADORES]}},
     {path: '/formulario-proveedor/:token', component: ViewProveedor},
     {path: '/token-invalido', component: ViewTokenExpirado},
     {path: '/registro-exitoso', component: registroExitoso},
-    {path: '/aprobacion-pre-registro/:razonSocial', name: 'AprobarPreRegistro', component: AprobacionPreRegistro, meta: {requiresAuth: true}},
+    {path: '/aprobacion-pre-registro/:razonSocial', name: 'AprobarPreRegistro', component: AprobacionPreRegistro, meta: {requiresAuth: true, roles: [ROLES.ADMINISTRADORES, ROLES.OFICIAL_CUMPLIMIENTO]}},
     {path: '/activar-cuenta', component: ActivarCuenta},
 ]
 
@@ -27,7 +29,6 @@ export const router = createRouter({
 
 router.beforeEach((to, from, next) => {
     const usuarioStore = useUsuarioStore();
-
     const estaAutenticado = usuarioStore.estaAutenticado;
 
     if (to.meta.requiresAuth && !estaAutenticado){
@@ -36,7 +37,15 @@ router.beforeEach((to, from, next) => {
             path: '/',
             query: { redirect: to.fullPath } // Ej: /login?redirect=/proveedor/pre-registro/123
         })
-    } else {
-        next()
+        return
     }
+
+    if (to.meta.roles && estaAutenticado) {
+        const rol = normalizarRol(usuarioStore.usuario?.rol)
+        if (!to.meta.roles.includes(rol)) {
+            return next('/dashboard')
+        }
+    }
+
+    next()
 })

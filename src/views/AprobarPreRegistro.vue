@@ -1,91 +1,154 @@
 <script setup>
-import { onMounted, ref, watch } from 'vue';
-import axios from 'axios';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useAprobarPreRegistroStore } from '../stores/aprobarPreRegistro.js';
 import { useUsuarioStore } from '../stores/usuario.js';
 import { errorNotify, exitoNotify } from '../composables/Notify.js';
 import apiClient from '../services/axios.js';
 
-const route = useRoute()
+const route = useRoute();
 const aprobarPreRegistro = useAprobarPreRegistroStore();
 const usuarioStore = useUsuarioStore();
+
 const evaluaciones = ref([]);
 const loading = ref(false);
 const comentario = ref('');
+const archivoEvaluacionRiesgos = ref(null);
+
+const proveedor = computed(() => aprobarPreRegistro.preRegistroAprobar?.data || null);
+const estadoProveedor = computed(() => proveedor.value?.estadoProveedor || '');
+const esPrerregistro = computed(() => estadoProveedor.value === 'Pre-registro');
+const esActualizacion = computed(() => estadoProveedor.value === 'Pendiente Actualización');
+const tipoRevision = computed(() => {
+    if (esPrerregistro.value) return 'Prerregistro';
+    if (esActualizacion.value) return 'Actualización';
+    return 'Revisión';
+});
 
 watch(
     () => aprobarPreRegistro.preRegistroAprobar,
     (newData) => {
         if (newData?.data?.Documentos) {
-            evaluaciones.value = newData.data.Documentos.map(() => null)
+            evaluaciones.value = newData.data.Documentos.map(() => null);
         } else {
-            evaluaciones.value = []
+            evaluaciones.value = [];
         }
-
+        archivoEvaluacionRiesgos.value = null;
+        comentario.value = '';
     },
     { immediate: true }
-)
+);
 
 function validarDocumentos() {
-    if(!evaluaciones.value.length) {
-        return { valido: false, mensaje: 'No hay documentos para evaluar' }
+    if (!evaluaciones.value.length) {
+        return { valido: false, mensaje: 'No hay documentos para evaluar' };
     }
-    if(!evaluaciones.value.every(val => val === 'cumple' || val === 'noCumple')) {
-        return { valido: false, mensaje: 'Debe evaluar todos los documentos' }
+    if (!evaluaciones.value.every(val => val === 'cumple' || val === 'noCumple')) {
+        return { valido: false, mensaje: 'Debe evaluar todos los documentos' };
     }
-    if(evaluaciones.value.every(val => val === 'cumple')) {
-        return { valido: true, aprobar: true }
+    if (evaluaciones.value.every(val => val === 'cumple')) {
+        return { valido: true, aprobar: true };
     }
-    return { valido: true, aprobar: false }
-};
-
-/* async function procesarAprobacion() {
-    const resultado = validarDocumentos();
-    
-    if(!resultado.valido) {
-        errorNotify(resultado.mensaje);
-        return;
-    }
-    
-    if(resultado.aprobar) {
-        aprobarProveedor()
-    } else {
-        rechazarProveedor()
-    }
-} */
+    return { valido: true, aprobar: false };
+}
 
 const optionsEstado = [
     'Pre-registro', 'Actualizado', 'Pendiente Actualización', 'Inactivo'
-]
+];
 
-async function enviarDesicion(tipo) {
+function validarArchivoEvaluacion(file) {
+    if (!file) return 'Debe adjuntar el archivo de Evaluación de Riesgos';
+    const nombre = String(file.name || '').toLowerCase();
+    const esPdf = nombre.endsWith('.pdf');
+    if (!esPdf) return 'El archivo de Evaluación de Riesgos debe ser PDF';
+    const maxBytes = 10 * 1024 * 1024;
+    if (file.size > maxBytes) return 'El archivo de Evaluación de Riesgos supera los 10 MB permitidos';
+    if (file.size < 65 * 1024) return 'El archivo de Evaluación de Riesgos es demasiado pequeño (mínimo 65 KB)';
+    return null;
+}
+
+const puedeConfirmarAprobacion = computed(() => {
+    if (loading.value) return false;
+    if (!archivoEvaluacionRiesgos.value) return false;
+    if (validarArchivoEvaluacion(archivoEvaluacionRiesgos.value)) return false;
+    const resultado = validarDocumentos();
+    return resultado.valido && resultado.aprobar === true;
+});
+
+const puedeConfirmarRechazo = computed(() => {
+    if (loading.value) return false;
+    return String(comentario.value || '').trim().length > 0;
+});
+
+async function enviarDecision(tipo) {
     const razonSocial = route.params.razonSocial;
     if (!razonSocial) {
         errorNotify('No se proporcionó Razón Social de proveedor');
         return;
     }
+
+    if (tipo === 'rechazar') {
+        const comentarioTexto = String(comentario.value || '').trim();
+        if (!comentarioTexto) {
+            errorNotify('Debe ingresar un comentario con el motivo del rechazo');
+            return;
+        }
+        loading.value = true;
+        try {
+            const url = `api/proveedor/rechazar/pre-registro/${encodeURIComponent(razonSocial)}`;
+            const response = await apiClient.post(url, { comentario: comentarioTexto });
+            exitoNotify(response.data?.msg || 'Registro rechazado');
+        } catch (error) {
+            errorNotify(error.response?.data?.msg || 'Error al rechazar el registro');
+        } finally {
+            loading.value = false;
+        }
+        return;
+    }
+
+    // Aprobar
+    const resultado = validarDocumentos();
+    if (!resultado.valido) {
+        errorNotify(resultado.mensaje);
+        return;
+    }
+    if (!resultado.aprobar) {
+        errorNotify('No todos los documentos cumplen. Si no se aprueba, debe rechazar el registro con comentario.');
+        return;
+    }
+
+    const errorArchivo = validarArchivoEvaluacion(archivoEvaluacionRiesgos.value);
+    if (errorArchivo) {
+        errorNotify(errorArchivo);
+        return;
+    }
+
     loading.value = true;
     try {
-        const url = `api/proveedor/${tipo}/pre-registro/${razonSocial}`;
-        const body = tipo === 'rechazar' ? { comentario: comentario.value } : {};
-        const response = await apiClient.post(url, body);
-        exitoNotify(response.data.msg || `Proveedor ${tipo === 'aprobar' ? 'aprobado' : 'rechazado'}`);
+        const url = `api/proveedor/aprobar/pre-registro/${encodeURIComponent(razonSocial)}`;
+        const formData = new FormData();
+        formData.append('comentario', String(comentario.value || '').trim());
+        formData.append('evaluacion_riesgos', archivoEvaluacionRiesgos.value);
+
+        const response = await apiClient.post(url, formData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+        });
+        exitoNotify(response.data?.msg || 'Registro aprobado exitosamente');
     } catch (error) {
-        errorNotify(error.response?.data?.msg || `Error al ${tipo} el proveedor`);
+        errorNotify(error.response?.data?.msg || 'Error al aprobar el registro');
     } finally {
         loading.value = false;
     }
 }
 
 function procesarAprobacion() {
-    const resultado = validarDocumentos();
-    if (!resultado.valido) {
-        errorNotify(resultado.mensaje);
-        return;
-    }
-    enviarDesicion(resultado.aprobar ? 'aprobar' : 'rechazar');
+    enviarDecision('aprobar');
 }
+
+function procesarRechazo() {
+    enviarDecision('rechazar');
+}
+
 // Función para cargar el pre-registro
 const cargaData = () => {
     const razonSocial = route.params.razonSocial;
@@ -96,74 +159,9 @@ const cargaData = () => {
     }
 };
 
-/* // Función para aprobar el proveedor
-async function aprobarProveedor() {
-    loading.value = true;
-    const tokenRaw = usuarioStore.token;
-    const token = tokenRaw?.value ?? tokenRaw ?? localStorage.getItem('token');
-
-    if (!token) {
-        loading.value = false;
-        errorNotify('Token no disponible. Inicia sesión de nuevo.');
-        return;
-    }
-
-    try {
-        const res = await apiClient.post(
-            `api/proveedor/aprobar/pre-registro/${razonSocial}`,
-            {},
-            {
-                headers: {
-                    'x-token': token
-                }
-            }
-        );
-        console.log(res);
-        exitoNotify(res.msg)
-    } catch (error) {
-        console.log('Error al aprobar el proveedor: ', error);
-        errorNotify(error.response?.data?.msg || 'Error al aprobar el proveedor');
-    } finally {
-        loading.value = false;
-    }
-    console.log('Aprobando...', aprobarPreRegistro.idProveedor);
-};
-
-// Función para no aprobar el proveedor
-async function rechazarProveedor () {
-    loading.value = true;
-    const tokenRaw = usuarioStore.token;
-    const token = tokenRaw?.value ?? tokenRaw ?? localStorage.getItem('token');
-
-    if (!token) {
-        loading.value = false;
-        errorNotify('Token no disponible. Inicia sesión de nuevo.');
-        return;
-    }
-
-    try {
-        const res = await apiClient.post(`api/proveedor/rechazar/pre-registro/${aprobarPreRegistro.idProveedor}`,
-            {comentario: comentario.value},
-            {
-                headers: {
-                    'x-token': token
-                }
-            }
-        );
-        console.log(res)
-        exitoNotify(res.data.msg)
-    } catch (error) {
-        console.log('Error al rechazar el pre-registro: ', error);
-        errorNotify(error.response?.data?.msg || 'Error al rechazar el pre-registro');
-    } finally {
-        loading.value = false;
-    }
-    console.log('Rechazando...', aprobarPreRegistro.idProveedor)
-}; */
-
 const recargar = () => {
     cargaData();
-}
+};
 
 onMounted(() => {
     cargaData();
@@ -171,17 +169,13 @@ onMounted(() => {
 
 const getFormatoDeUrl = (url) => {
     if (!url) return '';
-    // La URL de Cloudinary termina en /nombre.extension
     return url.split('.').pop()?.split('?')[0]?.toLowerCase() || '';
 };
 
-// Función para determinar el icono según la extensión del archivo
 const getIconDocumento = (nombreArchivo, formato = '', url = '') => {
     const extensionNombre = nombreArchivo?.split('.').pop()?.toLowerCase();
     const extensionUrl = getFormatoDeUrl(url);
-    
     const extension = formato || extensionNombre || extensionUrl;
-
     const iconos = {
         pdf: 'picture_as_pdf',
         jpg: 'image', jpeg: 'image', png: 'image', webp: 'image',
@@ -192,7 +186,6 @@ const getIconDocumento = (nombreArchivo, formato = '', url = '') => {
     return iconos[extension] || 'attach_file';
 };
 
-// Función para color según tipo de documento
 const getColorDocumento = (tipo) => {
     const colores = {
         'COPIA DE RUT COMPLETO': 'primary',
@@ -201,55 +194,42 @@ const getColorDocumento = (tipo) => {
         'COPIA DE DOCUMENTO DE IDENTIFICACION': 'warning',
         'COPIA DE DOCUMENTO DE IDENTIFICACION DEL REPRESENTANTE LEGAL': 'warning',
         '2 CERTIFICADOS COMERCIALES': 'info',
-        'ESTADOS FINANCIEROS COMPARATIVOS DE LOS (2) ÚLTIMOS AÑOS.': 'negative'
+        'ESTADOS FINANCIEROS COMPARATIVOS DE LOS (2) ÚLTIMOS AÑOS.': 'negative',
+        'EVALUACIÓN DE RIESGOS': 'deep-orange'
     };
     return colores[tipo] || 'grey-7';
 };
 
-// Función para abrir el documento en una nueva pestaña
-// VULN-002: el backend exigirá sesión, así que se pide con fetch + x-token
-// y se abre el blob (igual que en Dashboard.vue), con noopener.
 const abrirDocumento = async (url) => {
     if (!url) {
-        errorNotify('URL del documento no disponible')
+        errorNotify('URL del documento no disponible');
         return;
     }
-
     try {
         const response = await fetch(url, {
-            headers: {
-                'x-token': usuarioStore.token
-            }
+            headers: { 'x-token': usuarioStore.token }
         });
-
         if (!response.ok) throw new Error('Error al obtener el documento');
         const blob = await response.blob();
         const blobUrl = URL.createObjectURL(blob);
         window.open(blobUrl, '_blank', 'noopener,noreferrer');
-
-        // Limpiar la URL después de un tiempo
         setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
     } catch (error) {
-        console.error('Error al abrir el documento:', error?.message || 'Error')
+        console.error('Error al abrir el documento:', error?.message || 'Error');
         errorNotify('No se pudo abrir el documento');
     }
 };
 
-// Función para forzar la descarga del documento
-// VULN-002: igual que abrirDocumento, con fetch + x-token y blob.
 const descargarDocumento = async (url, nombre) => {
     if (!url) {
-        errorNotify('URL del documento no disponible')
+        errorNotify('URL del documento no disponible');
         return;
     }
     try {
         const response = await fetch(url, {
-            headers: {
-                'x-token': usuarioStore.token
-            }
+            headers: { 'x-token': usuarioStore.token }
         });
         if (!response.ok) throw new Error('Error al obtener el documento');
-
         const blob = await response.blob();
         const link = document.createElement('a');
         const blobUrl = URL.createObjectURL(blob);
@@ -258,10 +238,10 @@ const descargarDocumento = async (url, nombre) => {
         link.target = 'noopener,noreferrer';
         document.body.appendChild(link);
         link.click();
-        document.body.removeChild(link)
+        document.body.removeChild(link);
         URL.revokeObjectURL(blobUrl);
     } catch (error) {
-        console.error('Error al descargar el documento:', error?.message || 'Error')
+        console.error('Error al descargar el documento:', error?.message || 'Error');
         errorNotify('No se pudo descargar el documento');
     }
 };
@@ -271,7 +251,16 @@ const descargarDocumento = async (url, nombre) => {
 
 <template>
     <div class="pantalla">
-        <h1 class="text-h4 text-center text-secondary">Validación del proveedor</h1>
+        <div class="text-center q-mb-sm">
+            <h1 class="text-h4 text-secondary q-mb-xs">Validación del proveedor</h1>
+            <q-badge
+                v-if="proveedor"
+                :color="esPrerregistro ? 'orange' : (esActualizacion ? 'deep-purple' : 'grey')"
+                class="q-pa-sm text-subtitle2"
+            >
+                {{ tipoRevision }}
+            </q-badge>
+        </div>
 
         <div v-if="aprobarPreRegistro.loading" class="text-center">
             <span><q-spinner-tail color="blue-grey" /></span>
@@ -462,19 +451,62 @@ const descargarDocumento = async (url, nombre) => {
 
             <q-separator class="q-my-md" />
 
-            <p class="text-subtitle1 text-primary q-mb-sm text-weight-bold">Comentarios</p>
-            <div>
-                <q-input 
+            <p class="text-subtitle1 text-primary q-mb-sm text-weight-bold">Revisión del Oficial de Cumplimiento</p>
+
+            <div class="q-mb-md">
+                <q-file
+                    v-model="archivoEvaluacionRiesgos"
+                    filled
+                    label="Evaluación de Riesgos (PDF) *"
+                    accept=".pdf,application/pdf"
+                    clearable
+                    :hint="archivoEvaluacionRiesgos ? 'Archivo cargado. Puedes reemplazarlo o quitarlo.' : 'Obligatorio para aprobar. Formato PDF, tamaño permitido hasta 10 MB.'"
+                >
+                    <template v-slot:prepend>
+                        <q-icon name="upload_file" />
+                    </template>
+                </q-file>
+                <div class="text-caption text-grey-7 q-mt-xs">
+                    Al <strong>aprobar</strong>, este archivo es obligatorio. Al <strong>rechazar</strong>, no se requiere.
+                </div>
+            </div>
+
+            <div class="q-mb-md">
+                <q-input
                     v-model="comentario"
-                    label="Si tienes algún comentario hacía el proveedor puedes dejarlo aquí..." 
+                    filled
+                    type="textarea"
+                    autogrow
+                    label="Comentario / observaciones"
+                    :hint="puedeConfirmarRechazo ? 'Comentario ingresado.' : 'Obligatorio si vas a rechazar. Opcional/recomendado si vas a aprobar.'"
                 />
             </div>
 
-            <q-separator class="q-my-md" />
+            <q-banner rounded class="bg-blue-1 text-dark q-mb-md">
+                <template v-slot:avatar>
+                    <q-icon name="info" color="primary" />
+                </template>
+                <div><strong>Aprobar:</strong> exige adjuntar "Evaluación de Riesgos" y que todos los documentos cumplan.</div>
+                <div><strong>Rechazar:</strong> exige ingresar el motivo en el comentario.</div>
+            </q-banner>
 
-            <div class="q-mb-md" style="display: flex; justify-content: space-evenly;">
-                <q-btn label="Aprobar" color="positive" @click="procesarAprobacion" class="q-mr-sm" />
-                <q-btn label="Rechazar" color="negative" @click="enviarDesicion('rechazar')" />
+            <div class="q-mb-md" style="display: flex; justify-content: space-evenly; gap: 12px; flex-wrap: wrap;">
+                <q-btn
+                    label="Aprobar"
+                    color="positive"
+                    icon="check_circle"
+                    :loading="loading"
+                    :disable="!puedeConfirmarAprobacion"
+                    @click="procesarAprobacion"
+                />
+                <q-btn
+                    label="Rechazar"
+                    color="negative"
+                    icon="cancel"
+                    :loading="loading"
+                    :disable="!puedeConfirmarRechazo"
+                    @click="procesarRechazo"
+                />
             </div>
 
         </div>
