@@ -16,7 +16,7 @@ const titulo = computed(() =>
 
 const mensaje = computed(() => 
     tipo === 'expirado'
-        ? 'El enlace que intentas usar ha expirado. Los enlaces de registro son válidos por 15 días.'
+        ? 'El enlace que intentas usar ha expirado o ya fue utilizado. Los enlaces de registro y actualización son válidos por 15 días calendario desde su envío.'
         : 'El enlace que intentas usar no es válido o ya ha sido utilizado.'
 );
 

@@ -1439,8 +1439,18 @@ onMounted(async () => {
             return;
         }
     } catch (error) {
-        if (error.response?.status !== 404) {
-            errorNotify('Error al verificar el enlace');
+        const status = error.response?.status;
+        const data = error.response?.data || {};
+        const motivo = data.motivo;
+
+        if (status === 404 && (motivo === 'expirado' || motivo === 'invalido_o_usado')) {
+            errorNotify(data.msg || 'El enlace de actualización ha expirado o ya fue utilizado.');
+            router.push({ path: '/token-invalido', query: { tipo: 'expirado' } });
+            return;
+        }
+
+        if (status !== 404) {
+            errorNotify(data.msg || 'Error al verificar el enlace');
             router.push('/token-invalido');
             return;
         }
