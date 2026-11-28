@@ -13,7 +13,7 @@ import SeguimientoProveedores from "../views/SeguimientoProveedores.vue";
 
 const routes = [
     {path: '/', component: () => import('../views/Login.vue')},
-    {path: '/dashboard', component: Dashboard, meta: {requiresAuth: true, roles: [ROLES.ADMINISTRADORES, ROLES.OFICIAL_CUMPLIMIENTO, ROLES.CONSULTA, ROLES.USUARIO]}},
+    {path: '/dashboard', component: Dashboard, meta: {requiresAuth: true, roles: [ROLES.ADMINISTRADORES, ROLES.OFICIAL_CUMPLIMIENTO, ROLES.CONSULTA]}},
     {path: '/seguimiento-proveedores', component: SeguimientoProveedores, meta: {requiresAuth: true, roles: [ROLES.ADMINISTRADORES]}},
     {path: '/formulario-proveedor/:token', component: ViewProveedor},
     {path: '/token-invalido', component: ViewTokenExpirado},

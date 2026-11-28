@@ -2030,12 +2030,12 @@ onMounted(async () => {
                                                     </div>
                                                 </div>
 
-                                                <q-banner rounded dense class="bg-green-1 text-dark q-mb-md">
-                                                    *Se entiende como Beneficiario Final: (1) La persona natural titular, directa o indirectamente, del 5% o más del capital o de los derechos de voto, y/o se beneficie en 5% o más de los activos, rendimientos o utilidades; o (2) La persona natural que, actuando individual o conjuntamente, ejerce control directo y/o indirecto sobre la persona jurídica por cualquier otro medio diferente; 
-                                                    Cuando no se identifique ningún beneficiario final bajo estos criterios, indicar la persona natural que ostente el cargo de representante legal, salvo que exista una persona natural que ostente una mayor autoridad en relación con las funciones de gestión o dirección.
-                                                </q-banner>
                                             </q-card-section>
                                         </q-card>
+                                        <q-banner rounded dense class="bg-green-1 text-dark q-mb-md">
+                                            *Se entiende como Beneficiario Final: (1) La persona natural titular, directa o indirectamente, del 5% o más del capital o de los derechos de voto, y/o se beneficie en 5% o más de los activos, rendimientos o utilidades; o (2) La persona natural que, actuando individual o conjuntamente, ejerce control directo y/o indirecto sobre la persona jurídica por cualquier otro medio diferente; 
+                                            Cuando no se identifique ningún beneficiario final bajo estos criterios, indicar la persona natural que ostente el cargo de representante legal, salvo que exista una persona natural que ostente una mayor autoridad en relación con las funciones de gestión o dirección.
+                                        </q-banner>
                                     </div>
                                 </q-card-section>
                             </q-card>

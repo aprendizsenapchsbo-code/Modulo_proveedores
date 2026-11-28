@@ -16,8 +16,7 @@ export function limpiarAuthPersistida() {
 export const ROLES = {
     ADMINISTRADORES: 'administradores',
     OFICIAL_CUMPLIMIENTO: 'oficial_cumplimiento',
-    CONSULTA: 'consulta',
-    USUARIO: 'usuario'
+    CONSULTA: 'consulta'
 }
 
 export function normalizarRol(rol) {
@@ -25,8 +24,8 @@ export function normalizarRol(rol) {
     if (r === 'admin' || r === 'administrador' || r === 'administradores') return ROLES.ADMINISTRADORES
     if (r === 'oficial_cumplimiento' || r === 'oficial cumplimiento' || r === 'oficialcumplimiento') return ROLES.OFICIAL_CUMPLIMIENTO
     if (r === 'consulta') return ROLES.CONSULTA
-    if (r === 'usuario' || r === 'user') return ROLES.USUARIO
-    return r || ROLES.USUARIO
+    if (r === 'usuario' || r === 'user') return ROLES.CONSULTA
+    return r || ROLES.CONSULTA
 }
 
 export const useUsuarioStore = defineStore('usuario', () => {
@@ -38,8 +37,7 @@ export const useUsuarioStore = defineStore('usuario', () => {
     const esAdministrador = computed(() => rol.value === ROLES.ADMINISTRADORES)
     const esOficialCumplimiento = computed(() => rol.value === ROLES.OFICIAL_CUMPLIMIENTO)
     const esConsulta = computed(() => rol.value === ROLES.CONSULTA)
-    const esUsuario = computed(() => rol.value === ROLES.USUARIO)
-    const esSoloLectura = computed(() => esConsulta.value || esUsuario.value)
+    const esSoloLectura = computed(() => esConsulta.value)
     const puedeAprobar = computed(() => esAdministrador.value || esOficialCumplimiento.value)
     const puedeGestionar = computed(() => esAdministrador.value)
     const puedeVerAdministracion = computed(() => esAdministrador.value)
@@ -69,7 +67,6 @@ export const useUsuarioStore = defineStore('usuario', () => {
         esAdministrador,
         esOficialCumplimiento,
         esConsulta,
-        esUsuario,
         esSoloLectura,
         puedeAprobar,
         puedeGestionar,

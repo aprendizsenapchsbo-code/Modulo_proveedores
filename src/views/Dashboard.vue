@@ -62,6 +62,7 @@ const loadingEdicion = ref(false);
 
 const expresionCron = ref('');
 const guardandoExpresion = ref(false);
+const descargandoReporteVariables = ref(false);
 const persistentCron = ref(false);
 const guardadoOk = ref(false);
 
@@ -500,6 +501,76 @@ const descargarDocumento = async (razonSocial, nombre) => {
 };
 
 // 10. ACCIONES DE MODALES / NAVEGACION
+const tiposPersonaSocioEdit = ['Persona Natural', 'Persona Jurídica'];
+
+const crearBeneficiarioFinalVacioEdit = () => ({
+    NombrePersonaNatural: '',
+    TipoNumeroIdentificacion: '',
+    EstructuraTitularidadControl: '',
+    Participacion: null,
+    Direccion: '',
+    CiudadPais: ''
+});
+
+const crearSocioVacioEdit = () => ({
+    RazonSocialNombre: '',
+    TipoPersonaSocio: '',
+    TipoNumeroIdentificacion: '',
+    FechaExpedicion: '',
+    Participacion: null,
+    Direccion: '',
+    Ciudad: '',
+    BeneficiariosFinales: []
+});
+
+function normalizarSocioEdit(socio = {}) {
+    const beneficiarios = Array.isArray(socio.BeneficiariosFinales) ? socio.BeneficiariosFinales : [];
+    return {
+        RazonSocialNombre: socio.RazonSocialNombre ?? '',
+        TipoPersonaSocio: socio.TipoPersonaSocio ?? '',
+        TipoNumeroIdentificacion: socio.TipoNumeroIdentificacion ?? '',
+        FechaExpedicion: socio.FechaExpedicion ?? '',
+        Participacion: socio.Participacion ?? null,
+        Direccion: socio.Direccion ?? '',
+        Ciudad: socio.Ciudad ?? '',
+        BeneficiariosFinales: beneficiarios.map(bf => ({ ...crearBeneficiarioFinalVacioEdit(), ...bf }))
+    };
+}
+
+function esSocioPersonaJuridicaEdit(socio) {
+    return (socio?.TipoPersonaSocio || '') === 'Persona Jurídica';
+}
+
+function agregarSocioEdit() {
+    if (!Array.isArray(formDataEdit.value.AccionistasSocios)) formDataEdit.value.AccionistasSocios = [];
+    formDataEdit.value.AccionistasSocios.push(crearSocioVacioEdit());
+}
+
+function eliminarSocioEdit(idx) {
+    if (!Array.isArray(formDataEdit.value.AccionistasSocios)) return;
+    formDataEdit.value.AccionistasSocios.splice(idx, 1);
+}
+
+function onCambioTipoPersonaSocioEdit(socio) {
+    if (esSocioPersonaJuridicaEdit(socio)) {
+        if (!Array.isArray(socio.BeneficiariosFinales) || socio.BeneficiariosFinales.length === 0) {
+            socio.BeneficiariosFinales = [crearBeneficiarioFinalVacioEdit()];
+        }
+    } else {
+        socio.BeneficiariosFinales = [];
+    }
+}
+
+function agregarBeneficiarioFinalEdit(socio) {
+    if (!Array.isArray(socio.BeneficiariosFinales)) socio.BeneficiariosFinales = [];
+    socio.BeneficiariosFinales.push(crearBeneficiarioFinalVacioEdit());
+}
+
+function eliminarBeneficiarioFinalEdit(socio, bIdx) {
+    if (!Array.isArray(socio.BeneficiariosFinales)) return;
+    socio.BeneficiariosFinales.splice(bIdx, 1);
+}
+
 function normalizarProveedorParaAdmin(proveedor = {}) {
     const tipo = proveedor.TipoContribuyente || '';
     const esPJ = tipo === 'Persona Jurídica';
@@ -514,7 +585,7 @@ function normalizarProveedorParaAdmin(proveedor = {}) {
         RetencionICA: proveedor.RetencionICA ?? 'No',
         TarifaICA: proveedor.TarifaICA ?? null,
         TieneAccionistas5: proveedor.TieneAccionistas5 ?? (esPJ ? 'No' : null),
-        AccionistasSocios: Array.isArray(proveedor.AccionistasSocios) ? proveedor.AccionistasSocios : []
+        AccionistasSocios: Array.isArray(proveedor.AccionistasSocios) ? proveedor.AccionistasSocios.map(normalizarSocioEdit) : []
     };
 }
 
@@ -568,9 +639,29 @@ function abrirModalEditar(proveedor) {
     persistentEdit.value = true;
 }
 
+function cuentasContablesPorDefecto(pais) {
+    const colombia = (pais || '').trim().toLowerCase() === 'colombia';
+    return colombia
+        ? {
+            CuentaContablePorPagar: '2003-01-001',
+            CuentaContablePorCobrar: '1002-01-001',
+            CuentaContablePorAnticipos: '1006-02-001'
+        }
+        : {
+            CuentaContablePorPagar: '2003-02-001',
+            CuentaContablePorCobrar: '1002-02-001',
+            CuentaContablePorAnticipos: '1006-02-003'
+        };
+}
+
 watch(() => formDataEdit.value.Pais, (nuevoPais) => {
     if (!persistentEdit.value) return;
     const colombia = (nuevoPais || '').trim().toLowerCase() === 'colombia';
+    const cuentas = cuentasContablesPorDefecto(nuevoPais);
+    formDataEdit.value.CuentaContablePorPagar = cuentas.CuentaContablePorPagar;
+    formDataEdit.value.CuentaContablePorCobrar = cuentas.CuentaContablePorCobrar;
+    formDataEdit.value.CuentaContablePorAnticipos = cuentas.CuentaContablePorAnticipos;
+
     if (!colombia) {
         formDataEdit.value.DV = '';
         formDataEdit.value.Departamento = '';
@@ -608,6 +699,16 @@ watch(() => formDataEdit.value.TipoContribuyente, (nuevoTipo) => {
         if (formDataEdit.value.TipoEmpresa === null || formDataEdit.value.TipoEmpresa === undefined) formDataEdit.value.TipoEmpresa = '';
         if (!formDataEdit.value.TieneAccionistas5) formDataEdit.value.TieneAccionistas5 = 'No';
         if (!Array.isArray(formDataEdit.value.AccionistasSocios)) formDataEdit.value.AccionistasSocios = [];
+    }
+});
+
+watch(() => formDataEdit.value.TieneAccionistas5, (valor) => {
+    if (!persistentEdit.value) return;
+    if (formDataEdit.value.TipoContribuyente !== 'Persona Jurídica') return;
+    if (valor === 'No') {
+        formDataEdit.value.AccionistasSocios = [];
+    } else if (valor === 'Sí' && (!Array.isArray(formDataEdit.value.AccionistasSocios) || formDataEdit.value.AccionistasSocios.length === 0)) {
+        formDataEdit.value.AccionistasSocios = [crearSocioVacioEdit()];
     }
 });
 
@@ -722,6 +823,41 @@ async function editarProveedor() {
         if (!formDataEdit.value.RazonSocial) {
         errorNotify('Error: No se encontró la razón social del proveedor');
         return;
+    }
+
+    // Validación de accionistas/socios en edición
+    if (formDataEdit.value.TipoContribuyente === 'Persona Jurídica' && formDataEdit.value.TieneAccionistas5 === 'Sí') {
+        const socios = Array.isArray(formDataEdit.value.AccionistasSocios) ? formDataEdit.value.AccionistasSocios : [];
+        if (socios.length === 0) {
+            errorNotify('Debe agregar al menos un accionista/socio con participación >= 5%.');
+            return;
+        }
+        let suma = 0;
+        for (let i = 0; i < socios.length; i++) {
+            const s = socios[i];
+            const p = Number(s?.Participacion);
+            if (!Number.isFinite(p) || p < 5 || p > 100) {
+                errorNotify(`La participación del socio ${i + 1} debe estar entre 5% y 100%.`);
+                return;
+            }
+            suma += p;
+            if ((s?.TipoPersonaSocio || '') === 'Persona Jurídica') {
+                const bfs = Array.isArray(s?.BeneficiariosFinales) ? s.BeneficiariosFinales : [];
+                if (bfs.length === 0) {
+                    errorNotify(`El socio ${i + 1} es Persona Jurídica: debe agregar al menos un beneficiario final.`);
+                    return;
+                }
+            }
+        }
+        if (suma > 100) {
+            errorNotify('La suma de participaciones de accionistas/socios no puede superar el 100%.');
+            return;
+        }
+    } else if (formDataEdit.value.TipoContribuyente === 'Persona Jurídica' && formDataEdit.value.TieneAccionistas5 === 'No') {
+        formDataEdit.value.AccionistasSocios = [];
+    } else if (formDataEdit.value.TipoContribuyente !== 'Persona Jurídica') {
+        formDataEdit.value.TieneAccionistas5 = null;
+        formDataEdit.value.AccionistasSocios = [];
     }
 
     const { RazonSocial, Documentos, ...datosParaActualizar } = formDataEdit.value;
@@ -914,6 +1050,34 @@ async function guardarExpresion() {
     }
 }
 
+async function descargarReporteVariablesAuditoria() {
+    if (descargandoReporteVariables.value) return;
+    descargandoReporteVariables.value = true;
+    try {
+        const response = await apiClient.get('api/proveedor/admin/reporte-variables-auditoria', {
+            responseType: 'blob'
+        });
+        const blob = new Blob([response.data], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        const fecha = new Date().toISOString().slice(0, 10);
+        link.href = url;
+        link.download = `reporte-variables-auditoria-${fecha}.xlsx`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+        exitoNotify('Reporte de variables descargado correctamente');
+    } catch (error) {
+        console.error('Error al descargar reporte de variables:', error?.message || 'Error');
+        errorNotify(error.response?.data?.msg || 'Error al descargar el reporte de variables');
+    } finally {
+        descargandoReporteVariables.value = false;
+    }
+}
+
 // 12. RESUMEN + POLLING
 async function cargarResumen() {
     if (cargandoResumen.value) return;
@@ -1086,6 +1250,20 @@ onUnmounted(() => {
                                     </q-item-label>
                                     <q-item-label caption>
                                         Ver vencimientos, debida diligencia y alertas
+                                    </q-item-label>
+                                </q-item-section>
+                            </q-item>
+
+                            <q-item clickable v-close-popup :disable="descargandoReporteVariables" @click="descargarReporteVariablesAuditoria" class="menu-admin__item">
+                                <q-item-section avatar>
+                                    <q-icon :name="descargandoReporteVariables ? 'hourglass_empty' : 'download'" color="primary" />
+                                </q-item-section>
+                                <q-item-section>
+                                    <q-item-label class="text-weight-medium">
+                                        Reporte de variables (auditoría)
+                                    </q-item-label>
+                                    <q-item-label caption>
+                                        Descargar Excel con los nombres de las variables de proveedores (PN y PJ)
                                     </q-item-label>
                                 </q-item-section>
                             </q-item>
@@ -2040,9 +2218,106 @@ onUnmounted(() => {
                                     <q-select filled v-model="formDataEdit.TieneAccionistas5" :options="['Sí','No']" label="Tiene accionistas/socios >= 5%" emit-value map-options />
                                 </div>
 
-                                <q-banner v-if="formDataEdit.TipoContribuyente === 'Persona Jurídica'" rounded dense class="bg-blue-1 text-dark q-mb-md">
-                                    La estructura detallada de accionistas/socios y beneficiarios finales se conserva al guardar (edítala desde el flujo de actualización del proveedor si requiere cambios complejos).
-                                </q-banner>
+                                <div v-if="formDataEdit.TipoContribuyente === 'Persona Jurídica' && formDataEdit.TieneAccionistas5 === 'Sí'" class="q-mb-md">
+                                    <q-card flat bordered class="q-pa-md bg-grey-1">
+                                        <div class="row items-center justify-between q-mb-md">
+                                            <p class="text-subtitle2 text-primary text-weight-bold q-mb-none">Accionistas / socios (participación ≥ 5%)</p>
+                                            <q-btn color="secondary" outline dense icon="person_add" label="Agregar socio" @click="agregarSocioEdit" />
+                                        </div>
+
+                                        <q-card
+                                            v-for="(socio, idx) in (formDataEdit.AccionistasSocios || [])"
+                                            :key="`edit-socio-${idx}`"
+                                            flat
+                                            bordered
+                                            class="q-mb-md bg-white"
+                                        >
+                                            <q-card-section class="row items-center justify-between bg-grey-2">
+                                                <div class="text-subtitle2 text-weight-bold">Socio {{ idx + 1 }}</div>
+                                                <q-btn flat dense color="negative" icon="delete" label="Eliminar" @click="eliminarSocioEdit(idx)" />
+                                            </q-card-section>
+                                            <q-separator />
+                                            <q-card-section>
+                                                <div class="row q-col-gutter-md">
+                                                    <div class="col-12 col-md-6">
+                                                        <q-input filled dense v-model="socio.RazonSocialNombre" label="Razón social o nombre *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                    </div>
+                                                    <div class="col-12 col-md-6">
+                                                        <q-select
+                                                            filled dense
+                                                            v-model="socio.TipoPersonaSocio"
+                                                            :options="tiposPersonaSocioEdit"
+                                                            label="Tipo de persona del socio *"
+                                                            emit-value map-options
+                                                            :rules="[val => !!val || 'Seleccione el tipo de persona']"
+                                                            @update:model-value="() => onCambioTipoPersonaSocioEdit(socio)"
+                                                        />
+                                                    </div>
+                                                    <div class="col-12 col-md-6">
+                                                        <q-input filled dense v-model="socio.TipoNumeroIdentificacion" label="Tipo y número de identificación *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                    </div>
+                                                    <div class="col-12 col-md-6">
+                                                        <q-input filled dense v-model="socio.FechaExpedicion" type="date" label="Fecha de expedición *" :rules="[val => !!val || 'Campo obligatorio']" />
+                                                    </div>
+                                                    <div class="col-12 col-md-4">
+                                                        <q-input filled dense v-model.number="socio.Participacion" type="number" step="0.01" min="5" max="100" label="Participación (%) *" :rules="[val => (val !== null && val !== '' && !isNaN(Number(val))) || 'Campo obligatorio', val => Number(val) >= 5 || 'Debe ser >= 5%', val => Number(val) <= 100 || 'Debe ser <= 100%']" />
+                                                    </div>
+                                                    <div class="col-12 col-md-8">
+                                                        <q-input filled dense v-model="socio.Direccion" label="Dirección *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                    </div>
+                                                    <div class="col-12 col-md-6">
+                                                        <q-input filled dense v-model="socio.Ciudad" label="Ciudad *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                    </div>
+                                                </div>
+
+                                                <div v-if="esSocioPersonaJuridicaEdit(socio)" class="q-mt-md">
+                                                    <div class="row items-center justify-between q-mb-sm">
+                                                        <p class="text-subtitle2 text-primary text-weight-bold q-mb-none">Beneficiarios finales del socio {{ idx + 1 }}</p>
+                                                        <q-btn color="secondary" outline dense icon="person_add" label="Agregar beneficiario final" @click="agregarBeneficiarioFinalEdit(socio)" />
+                                                    </div>
+
+                                                    <q-card
+                                                        v-for="(bf, bIdx) in (socio.BeneficiariosFinales || [])"
+                                                        :key="`edit-bf-${idx}-${bIdx}`"
+                                                        flat bordered class="q-mb-sm bg-grey-1"
+                                                    >
+                                                        <q-card-section class="row items-center justify-between q-py-sm">
+                                                            <div class="text-caption text-weight-bold">Beneficiario final {{ bIdx + 1 }}</div>
+                                                            <q-btn flat dense color="negative" icon="delete" @click="eliminarBeneficiarioFinalEdit(socio, bIdx)" />
+                                                        </q-card-section>
+                                                        <q-separator />
+                                                        <q-card-section>
+                                                            <div class="row q-col-gutter-md">
+                                                                <div class="col-12 col-md-6">
+                                                                    <q-input filled dense v-model="bf.NombrePersonaNatural" label="Nombre persona natural *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                                </div>
+                                                                <div class="col-12 col-md-6">
+                                                                    <q-input filled dense v-model="bf.TipoNumeroIdentificacion" label="Tipo y número de identificación *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                                </div>
+                                                                <div class="col-12 col-md-6">
+                                                                    <q-input filled dense v-model="bf.EstructuraTitularidadControl" label="Estructura de titularidad y control *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                                </div>
+                                                                <div class="col-12 col-md-6">
+                                                                    <q-input filled dense v-model.number="bf.Participacion" type="number" step="0.01" min="0" max="100" label="Participación (%) *" :rules="[val => (val !== null && val !== '' && !isNaN(Number(val))) || 'Campo obligatorio', val => Number(val) >= 0 || 'Debe ser >= 0%', val => Number(val) <= 100 || 'Debe ser <= 100%']" />
+                                                                </div>
+                                                                <div class="col-12 col-md-6">
+                                                                    <q-input filled dense v-model="bf.Direccion" label="Dirección *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                                </div>
+                                                                <div class="col-12 col-md-6">
+                                                                    <q-input filled dense v-model="bf.CiudadPais" label="Ciudad / País *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                                </div>
+                                                            </div>
+                                                        </q-card-section>
+                                                    </q-card>
+                                                </div>
+                                            </q-card-section>
+                                        </q-card>
+
+                                        <p v-if="!formDataEdit.AccionistasSocios?.length" class="text-caption text-grey-7 q-mb-none">
+                                            No hay socios registrados. Agrega al menos uno si la respuesta es "Sí".
+                                        </p>
+                                    </q-card>
+                                </div>
 
                                 <div class="q-mb-md">
                                     <q-input filled v-model="formDataEdit.CuentaContablePorPagar" label="Cuenta contable por pagar" />
