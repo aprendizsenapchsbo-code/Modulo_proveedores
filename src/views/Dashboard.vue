@@ -36,8 +36,7 @@ const rolChipColor = (rol) => {
     const r = String(rol || '').toLowerCase();
     if (r === 'administradores' || r === 'admin') return '#3454D1';
     if (r === 'oficial_cumplimiento') return '#7B1FA2';
-    if (r === 'consulta') return '#0288D1';
-    return '#6FC33D';
+    if (r === 'consulta') return '#6FC33D';
 };
 
 // Formulario de invitación
@@ -98,12 +97,28 @@ const emailRules = [
 const optionsRol = [
     { label: 'Administrador', value: 'administradores' },
     { label: 'Oficial de Cumplimiento', value: 'oficial_cumplimiento' },
-    { label: 'Consulta', value: 'consulta' },
-    { label: 'Usuario', value: 'usuario' }
+    { label: 'Consulta', value: 'consulta' }
 ];
 
 const optionsTipo = [
-    'Ferretería y materiales de construcción', 'EPP', 'Servicios generales', 'Suministros industriales', 'Tecnología', 'Diseño de obras civiles', 'Otro'
+    'Ferretería y materiales de construcción',
+    'EPP',
+    'Aseo, cafetería y servicios generales',
+    'Consultoría ambiental',
+    'Suministros industriales',
+    'Tecnología',
+    'Diseño de obras civiles',
+    'Transporte y logística',
+    'Mantenimiento y reparaciones',
+    'Seguridad y vigilancia',
+    'Combustibles y lubricantes',
+    'Equipos, maquinaria y alquiler',
+    'Servicios profesionales y consultoría',
+    'Suministros de oficina y papelería',
+    'Salud ocupacional y SST',
+    'Comunicaciones e impresión',
+    'Gestión de residuos y servicios ambientales',
+    'Otro'
 ];
 
 const optionsEstado = [
@@ -1026,7 +1041,7 @@ onUnmounted(() => {
                 <div class="btn-logout" style="display: flex; align-items: center; gap: 10px;">
                     <!-- Menú de administración -->
                     <q-btn-dropdown
-                        v-if="usuarioStore.usuario?.rol === 'admin'"
+                        v-if="usuarioStore.usuario?.rol === 'administradores'"
                         flat
                         round
                         dende
@@ -1061,7 +1076,7 @@ onUnmounted(() => {
                                 </q-item-section>
                             </q-item>
 
-                            <q-item clickable v-close-popup @click="router.push('/seguimiento-proveedores')" class="menu-admin__item">
+                            <q-item v-if="usuarioStore.usuario?.rol === 'oficial_cumplimiento' || usuarioStore.usuario?.rol === 'administradores'" clickable v-close-popup @click="router.push('/seguimiento-proveedores')" class="menu-admin__item">
                                 <q-item-section avatar>
                                     <q-icon name="fact_check" color="secondary" />
                                 </q-item-section>
@@ -1076,12 +1091,12 @@ onUnmounted(() => {
                             </q-item>
 
                             <!-- A futuro: gestionar / listar usuarios -->
-                            <!-- 
-                                <q-item clickable v-close-popup>
+                            
+                                <!-- <q-item clickable v-close-popup>
                                     <q-item-section avatar><q-icon name="group" color="primary" /></q-item-section>
                                     <q-item-section><q-item-label>Gestionar usuarios</q-item-label></q-item-section>
-                                </q-item>
-                             -->
+                                </q-item> -->
+                            
                         </q-list>
                     </q-btn-dropdown>
 
@@ -1839,6 +1854,22 @@ onUnmounted(() => {
                                 <p class="text-h5 text-secondary q-pb-md">Información General</p>
 
                                 <div class="q-mb-md">
+                                    <q-select 
+                                    filled 
+                                    v-model="formDataEdit.TipoContribuyente" 
+                                    :options="['Persona Natural', 'Persona Jurídica']"
+                                    label="Tipo de Contribuyente" />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-select 
+                                    filled 
+                                    v-model="formDataEdit.TipoProveedor"
+                                    :options="optionsTipo" 
+                                    label="Tipo de Proveedor" />
+                                </div>
+
+                                <div class="q-mb-md">
                                     <q-input filled v-model="formDataEdit.NIT"
                                         label="Número de Identificación Tributaria (NIT)" />
                                 </div>
@@ -1864,7 +1895,7 @@ onUnmounted(() => {
                                 </div>
 
                                 <div class="q-mb-md">
-                                    <q-input filled v-model="formDataEdit.NombreRepresentante" label="Nombre del Representante" />
+                                    <q-input filled v-model="formDataEdit.NombreRepresentante" label="Nombre del Representante Legal" />
                                 </div>
 
                                 <div class="q-mb-md">
@@ -1872,7 +1903,7 @@ onUnmounted(() => {
                                         filled 
                                         v-model="formDataEdit.TipoDocumentoRepresentante" 
                                         :options="['Cédula de Ciudadanía', 'Cédula de Extranjería', 'Pasaporte', 'Otro']" 
-                                        label="Tipo de Documento del Representante" 
+                                        label="Tipo de Documento del Representante Legal" 
                                         emit-value
                                         map-options
                                     />
@@ -1883,11 +1914,11 @@ onUnmounted(() => {
                                 </div>
 
                                 <div class="q-mb-md">
-                                    <q-input filled v-model="formDataEdit.TelefonoRepresentante" label="Teléfono del Representante" />
+                                    <q-input filled v-model="formDataEdit.TelefonoRepresentante" label="Teléfono del Representante Legal" />
                                 </div>
 
                                 <div class="q-mb-md">
-                                    <q-input filled v-model="formDataEdit.CorreoElectronicoRepresentante" label="Correo Electrónico del Representante" />
+                                    <q-input filled v-model="formDataEdit.CorreoElectronicoRepresentante" label="Correo Electrónico del Representante Legal" />
                                 </div>
 
                                 <div class="q-mb-md">
@@ -1912,22 +1943,6 @@ onUnmounted(() => {
 
                                 <div class="q-mb-md">
                                     <q-input filled v-model="formDataEdit.CorreoElectronicoResponsable" label="Correo Electrónico del Responsable" />
-                                </div>
-
-                                <div class="q-mb-md">
-                                    <q-select 
-                                    filled 
-                                    v-model="formDataEdit.TipoContribuyente" 
-                                    :options="['Persona Natural', 'Persona Jurídica']"
-                                    label="Tipo de Contribuyente" />
-                                </div>
-
-                                <div class="q-mb-md">
-                                    <q-select 
-                                    filled 
-                                    v-model="formDataEdit.TipoProveedor"
-                                    :options="['Ferretería y materiales de construcción', 'EPP', 'Servicios generales', 'Suministros industriales', 'Tecnología', 'Diseño de obras civiles', 'Otro']" 
-                                    label="Tipo de Proveedor" />
                                 </div>
 
                                 <p class="text-h5 text-secondary q-pt-md q-pb-md">Datos contables y tesorería</p>

@@ -59,7 +59,7 @@ function claseFila(row) {
 }
 
 async function cargarSeguimiento() {
-    if (!isAdmin.value) {
+    if (!esAdmin.value) {
         errorNotify('No tienes permisos para acceder a esta vista');
         router.push('/dashboard');
         return;

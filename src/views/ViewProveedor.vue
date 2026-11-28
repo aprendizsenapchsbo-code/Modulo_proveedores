@@ -74,6 +74,7 @@ const tipoEmpresa = ref('');
 const beneficiarioFinal = ref('');
 const retencionRenta = ref('');
 const tarifaRenta = ref(null);
+const responsableIVA = ref('');
 const retencionIVA = ref('');
 const tarifaIVA = ref(null);
 const retencionICA = ref('');
@@ -134,11 +135,21 @@ const tipoContribuyenteOptions = [
 const tipoProveedorOptions = [
     { label: 'Ferretería y Materiales de Construcción', value: 'Ferretería y materiales de construcción' },
     { label: 'Elementos de Protección Personal (EPP)', value: 'EPP' },
-    { label: 'Servicios Generales', value: 'Servicios generales' },
+    { label: 'Aseo, cafetería y servicios generales', value: 'Aseo, cafetería y servicios generales' },
     { label: 'Consultoría Ambiental', value: 'Consultoría ambiental' },
     { label: 'Suministros Industriales', value: 'Suministros industriales' },
     { label: 'Tecnología', value: 'Tecnología' },
     { label: 'Diseño de obras civiles', value: 'Diseño de obras civiles' },
+    { label: 'Transporte y logística', value: 'Transporte y logística' },
+    { label: 'Mantenimiento y reparaciones', value: 'Mantenimiento y reparaciones' },
+    { label: 'Seguridad y vigilancia', value: 'Seguridad y vigilancia' },
+    { label: 'Combustibles y lubricantes', value: 'Combustibles y lubricantes' },
+    { label: 'Equipos, maquinaria y alquiler', value: 'Equipos, maquinaria y alquiler' },
+    { label: 'Servicios profesionales y consultoría', value: 'Servicios profesionales y consultoría' },
+    { label: 'Suministros de oficina y papelería', value: 'Suministros de oficina y papelería' },
+    { label: 'Salud ocupacional y SST', value: 'Salud ocupacional y SST' },
+    { label: 'Comunicaciones e impresión', value: 'Comunicaciones e impresión' },
+    { label: 'Gestión de residuos y servicios ambientales', value: 'Gestión de residuos y servicios ambientales' },
     { label: 'Otro', value: 'Otro' }
 ]
 
@@ -249,7 +260,7 @@ const opcionesSiNoLocal = opcionesSiNo || [
     { label: 'No', value: 'No' }
 ];
 
-const tiposEmpresaLocal = tipoEmpresa || [
+const tiposEmpresaLocal = [
     'Pública', 'Privada', 'Mixta'
 ];
 
@@ -303,6 +314,7 @@ const crearSocioVacio = () => ({
 function limpiarDatosTributarios() {
     retencionRenta.value = '';
     tarifaRenta.value = null;
+    responsableIVA.value = '';
     retencionIVA.value = '';
     tarifaIVA.value = null;
     retencionICA.value = '';
@@ -377,12 +389,12 @@ function onCambioTipoPersonaSocio(socio) {
     }
 }
 
-function agregarBeneficiarFinal(socio) {
+function agregarBeneficiarioFinal(socio) {
     if (!Array.isArray(socio.BeneficiariosFinales)) socio.BeneficiariosFinales = [];
     socio.BeneficiariosFinales.push(crearBeneficiarioFinalVacio());
 }
 
-function eliminarBeneficiario(socio, index) {
+function eliminarBeneficiarioFinal(socio, index) {
     if (!Array.isArray(socio.BeneficiariosFinales)) return;
     socio.BeneficiariosFinales.splice(index, 1);
 }
@@ -472,6 +484,7 @@ const resumen = computed(() => {
             items: [
                 { label: 'Retención de renta', valor: retencionRenta.value },
                 { label: 'Tarifa renta (%)', valor: tarifaRenta.value },
+                { label: 'Responsable de IVA', valor: responsableIVA.value },
                 { label: 'Retención de IVA', valor: retencionIVA.value },
                 { label: 'Tarifa IVA (%)', valor: tarifaIVA.value },
                 { label: 'Retención de ICA', valor: retencionICA.value },
@@ -779,7 +792,7 @@ const asignarCertificado = (archivo, doc, index) => {
 
         const esPdf = esNombrePdfUnico(file?.name);
         if (!esPdf) {
-            errorNotify('Solo se permiten archivos PDF con una sola extensión .pdf.');
+            errorNotify('Solo se permiten archivos PDF');
             arr[index] = null;
             doc.archivo = arr.filter(Boolean);
             return;
@@ -928,6 +941,7 @@ function precargarDatos(data) {
     beneficiarioFinal.value = data.BeneficiarioFinal ?? '';
     retencionRenta.value = data.RetencionRenta || '';
     tarifaRenta.value = (data.TarifaRenta ?? null);
+    responsableIVA.value = data.ResponsableIVA || '';
     retencionIVA.value = data.RetencionIVA || '';
     tarifaIVA.value = (data.TarifaIVA ?? null);
     retencionICA.value = data.RetencionICA || '';
@@ -1129,6 +1143,7 @@ async function crearRegistro() {
             BeneficiarioFinal: beneficiarioFinalNormalizado,
             RetencionRenta: retencionRenta.value || null,
             TarifaRenta: retencionRenta.value === 'Sí' ? aNumeroONull(tarifaRenta.value) : null,
+            ResponsableIVA: responsableIVA.value || null,
             RetencionIVA: retencionIVA.value || null,
             TarifaIVA: retencionIVA.value === 'Sí' ? aNumeroONull(tarifaIVA.value) : null,
             RetencionICA: retencionICA.value || null,
@@ -1420,7 +1435,28 @@ onMounted(async () => {
         return;
     }
 
-    // 1. Intentar como token de actualización
+    // 1. Intentar como token de pre-registro
+    let esPreRegistro = false;
+    try {
+        /* // ORIGINAL SHAREPOINT:*/
+        const response = await apiClient.get(`api/proveedor/verificar-token/${tokenFormUrl}`); 
+
+        // MODO LOCAL MONGODB:
+        /* const response = await apiClient.get(`api/pruebas/proveedores/verificar-token/${tokenFormUrl}`); */
+        
+        if (response.data.success) {
+            modo.value = 'preregistro';
+            tokenValido.value = true;
+            proveedorStore.setTokenRegistro(tokenFormUrl);
+            cargando.value = false;
+            return;
+        }
+    } catch (error) {
+        // No redirigir todavía: el token puede ser de actualización
+        esPreRegistro = false;
+    }
+
+    // 2. Intentar como token de actualización
     try {
         /* // ORIGINAL SHAREPOINT:*/
         // FE-013: la ruta real del backend es /actualizacion/:token.
@@ -1456,28 +1492,9 @@ onMounted(async () => {
         }
     }
 
-    // 2. Intentar como token de pre-registro
-    try {
-        /* // ORIGINAL SHAREPOINT:*/
-        const response = await apiClient.get(`api/proveedor/verificar-token/${tokenFormUrl}`); 
-
-        // MODO LOCAL MONGODB:
-        /* const response = await apiClient.get(`api/pruebas/proveedores/verificar-token/${tokenFormUrl}`); */
-        
-        if (response.data.success) {
-            modo.value = 'preregistro';
-            tokenValido.value = true;
-            proveedorStore.setTokenRegistro(tokenFormUrl);
-        } else {
-            errorNotify(response.data.msg || 'El enlace ha expirado o ya fue utilizado');
-            router.push('/token-invalido');
-        }
-    } catch (error) {
-        errorNotify(error.response?.data?.msg || 'Error al validar el enlace');
-        router.push('/token-invalido');
-    } finally {
-        cargando.value = false;
-    }
+    // 3. Si no es pre-registro ni actualización válida
+    errorNotify('El enlace ha expirado, ya fue utilizado o no es válido.');
+    router.push('/token-invalido');
 });
 </script>
 
@@ -1749,6 +1766,19 @@ onMounted(async () => {
                             <div class="col-12 col-md-6">
                                 <q-select
                                     filled
+                                    v-model="responsableIVA"
+                                    :options="opcionesSiNoLocal"
+                                    label="¿Responsable de IVA? *"
+                                    emit-value
+                                    map-options
+                                    :rules="requerido('Seleccione una opción')"
+                                    lazy-rules
+                                />
+                            </div>
+
+                            <div class="col-12 col-md-6">
+                                <q-select
+                                    filled
                                     v-model="retencionIVA"
                                     :options="opcionesSiNoLocal"
                                     label="¿Aplica retención de IVA? *"
@@ -1875,7 +1905,7 @@ onMounted(async () => {
                                     filled
                                     v-model="tieneAccionistas5"
                                     :options="opcionesSiNoLocal"
-                                    label="¿Tiene accionistas o socios con participación >= 5%? *"
+                                    label=" INFORMACION ACCIONISTAS SOCIOS CON PARTICIPACIÓN SUPERIOR O IGUAL AL 5% *"
                                     emit-value
                                     map-options
                                     :rules="requerido('Seleccione una opción')"
@@ -1901,27 +1931,31 @@ onMounted(async () => {
                             <q-banner rounded dense class="bg-amber-1 text-dark q-mb-md">
                                 Cada socio debe tener participación >= 5%. La suma total no puede superar 100%. Si el socio es persona jurídica, registre al menos un beneficiario final.
                             </q-banner>
-
+                            
                             <q-card 
-                                v-for="(socio, idx) in accionistasSocios"
-                                :key="`socio-${idx}`"
+                            v-for="(socio, idx) in accionistasSocios"
+                            :key="`socio-${idx}`"
                                 flat
                                 bordered
                                 class="q-mb-md"
-                            >
+                                >
                                 <q-card-section class="row items-center justify-between bg-grey-2">
                                     <div class="text-subtitle2 text-weight-bold">Socio {{ idx + 1 }}</div>
                                     <q-btn 
-                                        flat
-                                        dense
-                                        color="negative"
-                                        icon="delete"
-                                        label="Eliminar"
-                                        @click="eliminarSocio(idx)"
+                                    flat
+                                    dense
+                                    color="negative"
+                                    icon="delete"
+                                    label="Eliminar"
+                                    @click="eliminarSocio(idx)"
                                     />
                                 </q-card-section>
                                 <q-separator />
                                 <q-card-section>
+                                    <q-banner rounded dense class="bg-green-1 text-dark q-mb-md">
+                                        Certifico que los asociados, accionistas o socios que tienen una participación directa o indirecta superior o igual al Cinco por Ciento (5%) de participación en el capital social de la entidad que represento, son las personas naturales o jurídicas que aparecen en la siguiente relación:
+                                    </q-banner>
+
                                     <div class="row q-col-gutter-md">
                                         <div class="col-12 col-md-6">
                                             <q-input filled v-model="socio.RazonSocialNombre" label="Razón social o nombre *" :rules="requerido('Campo obligatorio')" lazy-rules />
@@ -1970,7 +2004,7 @@ onMounted(async () => {
                                             class="q-mb-sm bg-grey-1"
                                         >
                                             <q-card-section class="row items-center justify-between">
-                                                <div class="text-caption text-weight-bold">Beneficiario final {{ bIdx + 1 }}</div>
+                                                <div class="text-caption text-weight-bold">Información sobre Beneficiario(s) final(es)*: {{ bIdx + 1 }}</div>
                                                 <q-btn flat dense color="negative" icon="delete" @click="eliminarBeneficiarioFinal(socio, bIdx)" />
                                             </q-card-section>
                                             <q-separator />
@@ -1995,6 +2029,11 @@ onMounted(async () => {
                                                         <q-input filled dense v-model="bf.CiudadPais" label="Ciudad/País *" :rules="requerido('Campo obligatorio')" lazy-rules />
                                                     </div>
                                                 </div>
+
+                                                <q-banner rounded dense class="bg-green-1 text-dark q-mb-md">
+                                                    *Se entiende como Beneficiario Final: (1) La persona natural titular, directa o indirectamente, del 5% o más del capital o de los derechos de voto, y/o se beneficie en 5% o más de los activos, rendimientos o utilidades; o (2) La persona natural que, actuando individual o conjuntamente, ejerce control directo y/o indirecto sobre la persona jurídica por cualquier otro medio diferente; 
+                                                    Cuando no se identifique ningún beneficiario final bajo estos criterios, indicar la persona natural que ostente el cargo de representante legal, salvo que exista una persona natural que ostente una mayor autoridad en relación con las funciones de gestión o dirección.
+                                                </q-banner>
                                             </q-card-section>
                                         </q-card>
                                     </div>
