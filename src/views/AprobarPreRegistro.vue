@@ -406,6 +406,119 @@ const descargarDocumento = async (url, nombre) => {
 
             <q-separator class="q-my-md" />
 
+            <p class="text-subtitle1 text-primary q-mb-sm text-weight-bold">Información de la persona contable</p>
+            <div class="row q-col-gutter-md q-mb-md">
+                <div class="col-12 col-md-4">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.PersonaContactoContable" label="Nombre completo" dense />
+                </div>
+                <div class="col-12 col-md-4">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.PersonaContactoContableTelefono" label="Número de teléfono" dense />
+                </div>
+                <div class="col-12 col-md-4">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.PersonaContactoContableCorreo" label="Correo electrónico" dense type="email" />
+                </div>
+            </div>
+
+            <q-separator class="q-my-md" />
+
+            <p class="text-subtitle1 text-primary q-mb-sm text-weight-bold">Datos contables y tesorería</p>
+            <div class="row q-col-gutter-md q-mb-md">
+                <div class="col-12 col-md-4">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.Pais" label="País" dense />
+                </div>
+                <div class="col-12 col-md-4">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.TipoDocumentoProveedor" label="Tipo de identificación" dense />
+                </div>
+                <div class="col-12 col-md-4">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.DV" label="DV" dense />
+                </div>
+                <div class="col-12 col-md-6">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.NombreComercial" label="Nombre comercial" dense />
+                </div>
+                <div class="col-12 col-md-6">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.Departamento" label="Departamento" dense />
+                </div>
+                <div class="col-12 col-md-6">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.ActividadEconomicaCIIU" label="Actividad económica (CIIU)" dense />
+                </div>
+                <div class="col-12 col-md-4">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.CuentaContablePorPagar" label="Cuenta contable por pagar" dense />
+                </div>
+                <div class="col-12 col-md-4">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.CuentaContablePorCobrar" label="Cuenta contable por cobrar" dense />
+                </div>
+                <div class="col-12 col-md-4">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.CuentaContablePorAnticipos" label="Cuenta contable por anticipos" dense />
+                </div>
+                <div class="col-12 col-md-6">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.Tesoreria_NombreBanco" label="Banco" dense />
+                </div>
+                <div class="col-12 col-md-6">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.Tesoreria_TipoCuentaBancaria" label="Tipo de cuenta bancaria" dense />
+                </div>
+                <div class="col-12 col-md-6">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.Tesoreria_NumeroCuentaBancaria" label="Número de cuenta bancaria" dense />
+                </div>
+                <div class="col-12 col-md-6">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.Tesoreria_CodigoSwift" label="Código SWIFT" dense />
+                </div>
+                <div class="col-12 col-md-6">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.Tesoreria_CodigoABA" label="Código ABA" dense />
+                </div>
+            </div>
+
+            <q-separator class="q-my-md" />
+
+            <p class="text-subtitle1 text-primary q-mb-sm text-weight-bold">Información tributaria</p>
+            <div class="row q-col-gutter-md q-mb-md">
+                <div class="col-12 col-md-6">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.TipoEmpresa" label="Tipo de empresa" dense />
+                </div>
+                <div class="col-12 col-md-6">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.BeneficiarioFinal" label="Beneficiario final" dense />
+                </div>
+                <div class="col-12 col-md-3">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.RetencionRenta" label="Retención de renta" dense />
+                </div>
+                <div class="col-12 col-md-3">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.TarifaRenta" label="Tarifa renta (%)" dense />
+                </div>
+                <div class="col-12 col-md-3">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.RetencionIVA" label="Retención de IVA" dense />
+                </div>
+                <div class="col-12 col-md-3">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.TarifaIVA" label="Tarifa IVA (%)" dense />
+                </div>
+                <div class="col-12 col-md-3">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.RetencionICA" label="Retención de ICA" dense />
+                </div>
+                <div class="col-12 col-md-3">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.TarifaICA" label="Tarifa ICA (%)" dense />
+                </div>
+                <div class="col-12 col-md-6">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.TieneAccionistas5" label="Tiene accionistas/socios >= 5%" dense />
+                </div>
+                <div class="col-12 col-md-6">
+                    <q-input filled readonly :model-value="(aprobarPreRegistro.preRegistroAprobar.data.AccionistasSocios || []).length" label="Cantidad de socios registrados" dense />
+                </div>
+                <div class="col-12" v-if="(aprobarPreRegistro.preRegistroAprobar.data.AccionistasSocios || []).length">
+                    <q-expansion-item dense expand-separator icon="groups" label="Ver detalle de accionistas/socios">
+                        <q-card flat bordered class="q-pa-sm bg-grey-1">
+                            <div v-for="(s, i) in (aprobarPreRegistro.preRegistroAprobar.data.AccionistasSocios || [])" :key="`ap-s-${i}`" class="q-mb-sm">
+                                <div class="text-caption"><strong>Socio {{ i + 1 }}:</strong> {{ s.RazonSocialNombre || '—' }} | {{ s.TipoPersonaSocio || '—' }} | {{ s.TipoNumeroIdentificacion || '—' }}</div>
+                                <div class="text-caption">Participación: {{ s.Participacion ?? '—' }}% | {{ s.Ciudad || '' }}</div>
+                                <div v-if="(s.BeneficiariosFinales || []).length" class="text-caption q-ml-sm text-grey-8">
+                                    Beneficiarios finales: {{ (s.BeneficiariosFinales || []).map(b => b.NombrePersonaNatural).filter(Boolean).join(', ') || '—' }}
+                                </div>
+                                <q-separator class="q-mt-sm" v-if="i < (aprobarPreRegistro.preRegistroAprobar.data.AccionistasSocios || []).length - 1" />
+                            </div>
+                        </q-card>
+                    </q-expansion-item>
+                </div>
+            </div>
+
+            <q-separator class="q-my-md" />
+
             <p class="text-subtitle1 text-primary q-mb-sm text-weight-bold">Documentos Adjuntos</p>
             <q-list bordered separator class="rounded-borders bg-white">
                 <q-item v-if="!aprobarPreRegistro.preRegistroAprobar.data.Documentos || aprobarPreRegistro.preRegistroAprobar.data.Documentos.length === 0">

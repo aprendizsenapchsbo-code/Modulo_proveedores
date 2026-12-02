@@ -62,7 +62,7 @@ const loadingEdicion = ref(false);
 
 const expresionCron = ref('');
 const guardandoExpresion = ref(false);
-const descargandoReporteVariables = ref(false);
+const descargandoReporteProveedores = ref(false);
 const persistentCron = ref(false);
 const guardadoOk = ref(false);
 
@@ -578,6 +578,9 @@ function normalizarProveedorParaAdmin(proveedor = {}) {
         ...proveedor,
         TipoEmpresa: proveedor.TipoEmpresa ?? (esPJ ? '' : null),
         BeneficiarioFinal: proveedor.BeneficiarioFinal ?? (tipo === 'Persona Natural' ? (proveedor.RazonSocial || '') : ''),
+        PersonaContactoContable: proveedor.PersonaContactoContable ?? '',
+        PersonaContactoContableTelefono: proveedor.PersonaContactoContableTelefono ?? '',
+        PersonaContactoContableCorreo: proveedor.PersonaContactoContableCorreo ?? '',
         RetencionRenta: proveedor.RetencionRenta ?? 'No',
         TarifaRenta: proveedor.TarifaRenta ?? null,
         RetencionIVA: proveedor.RetencionIVA ?? 'No',
@@ -616,6 +619,8 @@ function abrirModalEditar(proveedor) {
         NombreComercial: base.NombreComercial || '',
         Departamento: base.Departamento || '',
         PersonaContactoContable: base.PersonaContactoContable || '',
+        PersonaContactoContableTelefono: base.PersonaContactoContableTelefono || '',
+        PersonaContactoContableCorreo: base.PersonaContactoContableCorreo || '',
         CuentaContablePorPagar: base.CuentaContablePorPagar || '',
         CuentaContablePorCobrar: base.CuentaContablePorCobrar || '',
         CuentaContablePorAnticipos: base.CuentaContablePorAnticipos || '',
@@ -1050,11 +1055,11 @@ async function guardarExpresion() {
     }
 }
 
-async function descargarReporteVariablesAuditoria() {
-    if (descargandoReporteVariables.value) return;
-    descargandoReporteVariables.value = true;
+async function descargarReporteProveedoresAuditoria() {
+    if (descargandoReporteProveedores.value) return;
+    descargandoReporteProveedores.value = true;
     try {
-        const response = await apiClient.get('api/proveedor/admin/reporte-variables-auditoria', {
+        const response = await apiClient.get('api/proveedor/admin/reporte-proveedores-auditoria', {
             responseType: 'blob'
         });
         const blob = new Blob([response.data], {
@@ -1074,7 +1079,7 @@ async function descargarReporteVariablesAuditoria() {
         console.error('Error al descargar reporte de variables:', error?.message || 'Error');
         errorNotify(error.response?.data?.msg || 'Error al descargar el reporte de variables');
     } finally {
-        descargandoReporteVariables.value = false;
+        descargandoReporteProveedores.value = false;
     }
 }
 
@@ -1254,16 +1259,16 @@ onUnmounted(() => {
                                 </q-item-section>
                             </q-item>
 
-                            <q-item clickable v-close-popup :disable="descargandoReporteVariables" @click="descargarReporteVariablesAuditoria" class="menu-admin__item">
+                            <q-item clickable v-close-popup :disable="descargandoReporteProveedores" @click="descargarReporteProveedoresAuditoria" class="menu-admin__item">
                                 <q-item-section avatar>
-                                    <q-icon :name="descargandoReporteVariables ? 'hourglass_empty' : 'download'" color="primary" />
+                                    <q-icon :name="descargandoReporteProveedores ? 'hourglass_empty' : 'download'" color="primary" />
                                 </q-item-section>
                                 <q-item-section>
                                     <q-item-label class="text-weight-medium">
-                                        Reporte de variables (auditoría)
+                                        Reporte de proveedores (auditoría)
                                     </q-item-label>
                                     <q-item-label caption>
-                                        Descargar Excel con los nombres de las variables de proveedores (PN y PJ)
+                                        Descargar Excel con los datos de los proveedores (PN y PJ)
                                     </q-item-label>
                                 </q-item-section>
                             </q-item>
@@ -1841,6 +1846,22 @@ onUnmounted(() => {
 
                             <q-separator class="q-my-md" />
 
+                            <!-- SECCIÓN 4.1: INFORMACIÓN DE LA PERSONA CONTABLE -->
+                            <p class="text-subtitle1 text-primary q-mb-sm text-weight-bold">Información de la persona contable</p>
+                            <div class="row q-col-gutter-md q-mb-md">
+                                <div class="col-12 col-md-4">
+                                    <q-input filled readonly v-model="formDataView.PersonaContactoContable" label="Nombre completo" dense />
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <q-input filled readonly v-model="formDataView.PersonaContactoContableTelefono" label="Número de teléfono" dense />
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <q-input filled readonly v-model="formDataView.PersonaContactoContableCorreo" label="Correo electrónico" dense type="email" />
+                                </div>
+                            </div>
+
+                            <q-separator class="q-my-md" />
+
                             <!-- SECCIÓN 5: DATOS CONTABLES Y TESORERÍA -->
                             <p class="text-subtitle1 text-primary q-mb-sm text-weight-bold">Datos contables y tesorería</p>
                             <div class="row q-col-gutter-md q-mb-md">
@@ -1858,9 +1879,6 @@ onUnmounted(() => {
                                 </div>
                                 <div class="col-12 col-md-6">
                                     <q-input filled readonly v-model="formDataView.Departamento" label="Departamento" dense />
-                                </div>
-                                <div class="col-12 col-md-6">
-                                    <q-input filled readonly v-model="formDataView.PersonaContactoContable" label="Persona de contacto contable" dense />
                                 </div>
                                 <div class="col-12 col-md-6">
                                     <q-input filled readonly v-model="formDataView.ActividadEconomicaCIIU" label="Actividad económica (CIIU)" dense />
@@ -2044,7 +2062,7 @@ onUnmounted(() => {
                                     filled 
                                     v-model="formDataEdit.TipoProveedor"
                                     :options="optionsTipo" 
-                                    label="Tipo de Proveedor" />
+                                    label="Actividad Económica" />
                                 </div>
 
                                 <div class="q-mb-md">
@@ -2123,6 +2141,20 @@ onUnmounted(() => {
                                     <q-input filled v-model="formDataEdit.CorreoElectronicoResponsable" label="Correo Electrónico del Responsable" />
                                 </div>
 
+                                <p class="text-subtitle1 text-primary q-pt-md q-pb-sm text-weight-bold">Información de la persona contable</p>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.PersonaContactoContable" label="Nombre completo *" />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.PersonaContactoContableTelefono" label="Número de teléfono *" />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.PersonaContactoContableCorreo" label="Correo electrónico *" type="email" />
+                                </div>
+
                                 <p class="text-h5 text-secondary q-pt-md q-pb-md">Datos contables y tesorería</p>
 
                                 <div class="q-mb-md">
@@ -2169,11 +2201,7 @@ onUnmounted(() => {
                                 </div>
 
                                 <div class="q-mb-md">
-                                    <q-input filled v-model="formDataEdit.PersonaContactoContable" label="Persona de contacto contable" />
-                                </div>
-
-                                <div class="q-mb-md">
-                                    <q-input filled v-model="formDataEdit.ActividadEconomicaCIIU" label="Actividad económica (CIIU)" maxlength="4" />
+                                    <q-input filled v-model="formDataEdit.ActividadEconomicaCIIU" label="Código (CIIU)" maxlength="4" />
                                 </div>
 
                                 <div v-if="formDataEdit.TipoContribuyente === 'Persona Jurídica'" class="q-mb-md">

@@ -60,6 +60,8 @@ const tipoDocumentoProveedor = ref('');
 const nombreComercial = ref('');
 const departamento = ref('');
 const personaContactoContable = ref('');
+const personaContactoContableTelefono = ref('');
+const personaContactoContableCorreo = ref('');
 const cuentaContablePorPagar = ref('');
 const cuentaContablePorCobrar = ref('');
 const cuentaContablePorAnticipos = ref('');
@@ -422,6 +424,13 @@ const pasoResumen = computed(() => (esPersonaJuridica.value ? 8 : 7));
 const totalPasos = computed(() => pasoResumen.value);
 
 const resumen = computed(() => {
+    const tieneValorResumen = (valor) => {
+        if (valor === null || valor === undefined) return false;
+        if (typeof valor === 'string') return valor.trim() !== '';
+        if (Array.isArray(valor)) return valor.length > 0;
+        return true;
+    };
+
     const grupos = [
         {
             titulo: 'Empresa',
@@ -432,13 +441,14 @@ const resumen = computed(() => {
                 { label: 'Tipo de identificación', valor: tipoDocumentoProveedor.value },
                 {
                     label: 'Número de identificación',
-                    valor: `${nit.value}${dv.value ? `-${dv.value}` : ''}`
+                    valor: `${nit.value || ''}${dv.value ? `-${dv.value}` : ''}`.trim()
                 },
                 { label: 'Razón social', valor: razonSocial.value },
                 { label: 'Nombre comercial', valor: nombreComercial.value },
-                { label: 'Beneficiario final', valor: beneficiarioFinal.value },
+                // Beneficiario final en PN se autoasigna con la razón social: no mostrarlo como campo diligenciado
+                { label: 'Beneficiario final', valor: beneficiarioFinal.value, mostrar: esPersonaJuridica.value || (tieneValorResumen(beneficiarioFinal.value) && beneficiarioFinal.value !== razonSocial.value) },
                 { label: 'Dirección', valor: direccionNotificacion.value },
-                { label: 'Departamento', valor: departamento.value },
+                { label: 'Departamento', valor: departamento.value, mostrar: esColombia.value },
                 { label: 'Ciudad', valor: ciudad.value },
                 { label: 'Teléfono', valor: telefono.value }
             ]
@@ -447,19 +457,12 @@ const resumen = computed(() => {
             titulo: 'Contactos',
             paso: 2,
             items: [
-                { label: 'Representante legal', valor: nombreRepresentante.value },
-                {
-                    label: 'Representante comercial',
-                    valor: nombreRepresentanteComercial.value
-                },
-                {
-                    label: 'Responsable de facturación',
-                    valor: nombresApellidosResponsable.value
-                },
-                {
-                    label: 'Persona de contacto contable',
-                    valor: personaContactoContable.value
-                }
+                { label: 'Representante legal', valor: nombreRepresentante.value, mostrar: esPersonaJuridica.value },
+                { label: 'Representante comercial', valor: nombreRepresentanteComercial.value },
+                { label: 'Responsable de facturación', valor: nombresApellidosResponsable.value },
+                { label: 'Persona contable - Nombre', valor: personaContactoContable.value },
+                { label: 'Persona contable - Teléfono', valor: personaContactoContableTelefono.value },
+                { label: 'Persona contable - Correo', valor: personaContactoContableCorreo.value }
             ]
         },
         {
@@ -469,26 +472,28 @@ const resumen = computed(() => {
                 {
                     label: 'Tipo de proveedor',
                     valor: tipoProveedor.value === 'Otro'
-                    ? otroTipoProveedor.value
-                    : tipoProveedor.value
+                        ? otroTipoProveedor.value
+                        : tipoProveedor.value
                 },
                 { label: 'Actividad económica (CIIU)', valor: actividadEconomicaCIIU.value },
-                { label: 'Cuenta contable por pagar', valor: cuentaContablePorPagar.value },
-                { label: 'Cuenta contable por cobrar', valor: cuentaContablePorCobrar.value },
-                { label: 'Cuenta contable por anticipos', valor: cuentaContablePorAnticipos.value }
+                // Cuentas contables: autoasignadas por el sistema, no las diligencia el proveedor
+                { label: 'Cuenta contable por pagar', valor: cuentaContablePorPagar.value, mostrar: false },
+                { label: 'Cuenta contable por cobrar', valor: cuentaContablePorCobrar.value, mostrar: false },
+                { label: 'Cuenta contable por anticipos', valor: cuentaContablePorAnticipos.value, mostrar: false }
             ]
         },
         {
             titulo: 'Información tributaria',
             paso: 4,
             items: [
+                { label: 'Tipo de empresa', valor: tipoEmpresa.value, mostrar: esPersonaJuridica.value },
                 { label: 'Retención de renta', valor: retencionRenta.value },
-                { label: 'Tarifa renta (%)', valor: tarifaRenta.value },
-                { label: 'Responsable de IVA', valor: responsableIVA.value },
+                { label: 'Tarifa renta (%)', valor: tarifaRenta.value, mostrar: retencionRenta.value === 'Sí' },
+                { label: 'Responsable de IVA', valor: responsableIVA.value, mostrar: tieneValorResumen(responsableIVA.value) },
                 { label: 'Retención de IVA', valor: retencionIVA.value },
-                { label: 'Tarifa IVA (%)', valor: tarifaIVA.value },
+                { label: 'Tarifa IVA (%)', valor: tarifaIVA.value, mostrar: retencionIVA.value === 'Sí' },
                 { label: 'Retención de ICA', valor: retencionICA.value },
-                { label: 'Tarifa ICA (%)', valor: tarifaICA.value }
+                { label: 'Tarifa ICA (%)', valor: tarifaICA.value, mostrar: retencionICA.value === 'Sí' }
             ]
         },
         {
@@ -496,10 +501,10 @@ const resumen = computed(() => {
             paso: 5,
             items: [
                 { label: 'Banco', valor: nombreBanco.value },
-                { label: 'Tipo de cuenta', valor: tipoCuentaBancaria.value },
+                { label: 'Tipo de cuenta', valor: tipoCuentaBancaria.value, mostrar: esColombia.value },
                 { label: 'Número de cuenta', valor: numeroCuentaBancaria.value },
-                { label: 'SWIFT', valor: codigoSwift.value },
-                { label: 'ABA', valor: codigoABA.value }
+                { label: 'SWIFT', valor: codigoSwift.value, mostrar: esExterior.value && tieneValorResumen(codigoSwift.value) },
+                { label: 'ABA', valor: codigoABA.value, mostrar: esExterior.value && tieneValorResumen(codigoABA.value) }
             ]
         }
     ];
@@ -527,6 +532,11 @@ const resumen = computed(() => {
     });
 
     return grupos
+        .map(grupo => ({
+            ...grupo,
+            items: grupo.items.filter(item => item.mostrar !== false && tieneValorResumen(item.valor))
+        }))
+        .filter(grupo => grupo.items.length > 0);
 });
 
 function obtenerRefFormularioPaso(n) {
@@ -927,6 +937,8 @@ function precargarDatos(data) {
     nombreComercial.value = data.NombreComercial || '';
     departamento.value = normalizarDepartamento(data.Departamento);
     personaContactoContable.value = data.PersonaContactoContable || '';
+    personaContactoContableTelefono.value = data.PersonaContactoContableTelefono || '';
+    personaContactoContableCorreo.value = data.PersonaContactoContableCorreo || '';
     cuentaContablePorPagar.value = data.CuentaContablePorPagar || '';
     cuentaContablePorCobrar.value = data.CuentaContablePorCobrar || '';
     cuentaContablePorAnticipos.value = data.CuentaContablePorAnticipos || '';
@@ -1076,7 +1088,7 @@ async function crearRegistro() {
         return {
             RazonSocialNombre: String(s.RazonSocialNombre || '').trim(),
             TipoPersonaSocio: String(s.TipoPersonaSocio || '').trim(),
-            TipoNumeroIdentificacion: Strin(s.TipoNumeroIdentificacion || '').trim(),
+            TipoNumeroIdentificacion: String(s.TipoNumeroIdentificacion || '').trim(),
             FechaExpedicion: String(s.FechaExpedicion || '').trim(),
             Participacion: aNumeroONull(s.Participacion),
             Direccion: String(s.Direccion || '').trim(),
@@ -1126,6 +1138,8 @@ async function crearRegistro() {
         Departamento: esColombia.value ? departamento.value : '',
 
         PersonaContactoContable: personaContactoContable.value.trim(),
+        PersonaContactoContableTelefono: personaContactoContableTelefono.value.trim(),
+        PersonaContactoContableCorreo: personaContactoContableCorreo.value.trim(),
         
         ActividadEconomicaCIIU: actividadEconomicaCIIU.value.trim(),
 
@@ -1568,7 +1582,7 @@ onMounted(async () => {
                                 />
                             </div>
 
-                            <div class="col-12 col-md-6">
+                            <!-- <div class="col-12 col-md-6">
                                 <q-input
                                     filled
                                     v-model="beneficiarioFinal"
@@ -1578,7 +1592,7 @@ onMounted(async () => {
                                     :rules="requerido('El nombre del beneficiario final es obligatorio')"
                                     lazy-rules
                                 />
-                            </div>
+                            </div> -->
 
                             <div class="col-12 col-md-6">
                                 <q-select filled v-model="tipoDocumentoProveedor" :options="tipoDocumentoProveedorOptions" label="Tipo de identificación *"
@@ -1607,8 +1621,7 @@ onMounted(async () => {
                             </div>
 
                             <div class="col-12 col-md-6">
-                                <q-input filled v-model="nombreComercial" label="Nombre comercial *"
-                                :rules="requerido('El nombre comercial es obligatorio')" lazy-rules />
+                                <q-input filled v-model="nombreComercial" label="Nombre comercial (opcional)"/>
                             </div>
 
                             <div class="col-12 col-md-6">
@@ -1691,12 +1704,20 @@ onMounted(async () => {
                                 label="Correo Electrónico del Responsable de Facturación" type="email" :rules="emailRequerido" lazy-rules />
                         </div>
 
-                        <div class="row q-col-gutter-md q-mt-md">
-                            <div class="col-12 col-md-6">
-                                <q-input filled v-model="personaContactoContable"
-                                label="Persona de contacto contable *"
-                                :rules="requerido('La persona de contacto es obligatoria')" lazy-rules />
-                            </div>
+                        <!-- INFORMACIÓN DE LA PERSONA CONTABLE -->
+                        <p class="text-h5 text-secondary q-pt-md q-pb-md">Información de la persona contable</p>
+                        <div style="display: flex; flex-wrap: wrap; gap: 20px;">
+                            <q-input style="width: 48%;" filled v-model="personaContactoContable"
+                                label="Nombre completo *"
+                                :rules="requerido('El nombre de la persona contable es obligatorio')" lazy-rules />
+
+                            <q-input style="width: 48%;" filled v-model="personaContactoContableTelefono"
+                                label="Número de teléfono *"
+                                :rules="requerido('El teléfono de la persona contable es obligatorio')" lazy-rules />
+
+                            <q-input style="width: 100%;" filled v-model="personaContactoContableCorreo"
+                                label="Correo electrónico *" type="email"
+                                :rules="emailRequerido" lazy-rules />
                         </div>
                     </q-form>
                 </q-step>
@@ -1708,8 +1729,8 @@ onMounted(async () => {
                             <div class="col-12 col-md-6">
                                 <q-select filled v-model="tipoProveedor"
                                 :options="tipoProveedorOptions"
-                                label="Tipo de proveedor *" emit-value map-options
-                                :rules="requerido('Seleccione el tipo de proveedor')"
+                                label="Actividad Económica *" emit-value map-options
+                                :rules="requerido('Seleccione la actividad económica')"
                                 lazy-rules @update:model-value="limpiarOtroSiCambia" />
                             </div>
 
@@ -1721,14 +1742,11 @@ onMounted(async () => {
 
                             <div class="col-12 col-md-6">
                                 <q-input filled v-model="actividadEconomicaCIIU"
-                                label="Actividad económica (CIIU) *"
+                                label="Código (CIIU) *"
                                 maxlength="4"
                                 :rules="reglasCIIU" lazy-rules />
                             </div>
 
-                            <q-banner rounded dense class="bg-blue-1 text-blue-10 q-mt-sm col-12">
-                                Las cuentas contables se asignan automáticamente según el país del proveedor
-                            </q-banner>
                         </div>
                     </q-form>
                 </q-step>
