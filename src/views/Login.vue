@@ -46,7 +46,8 @@ async function login() {
 
         exitoNotify(`¡Bienvenido, ${r.data.usuario.nombre}!`);
 
-        const redirectPath = route.query.redirect || '/dashboard'
+        const redirect = route.query.redirect
+        const redirectPath = typeof redirect === 'string' && /^\/(?!\/)/.test(redirect) ? redirect : '/dashboard'
         await router.push(redirectPath)
         
     } catch (error) {
