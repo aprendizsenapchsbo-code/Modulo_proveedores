@@ -10,6 +10,8 @@ import registroExitoso from "../views/RegistroExitoso.vue";
 import AprobacionPreRegistro from "../views/AprobarPreRegistro.vue"
 import ActivarCuenta from "../views/ActivarCuenta.vue";
 import SeguimientoProveedores from "../views/SeguimientoProveedores.vue";
+// H-12: ruta deshabilitada hasta conectar con backend real (vista en progreso).
+// import EvaluacionProveedores from "../views/EvaluacionProveedores.vue";
 
 const routes = [
     {path: '/', component: () => import('../views/Login.vue')},
@@ -20,6 +22,13 @@ const routes = [
     {path: '/registro-exitoso', component: registroExitoso},
     {path: '/aprobacion-pre-registro/:razonSocial', name: 'AprobarPreRegistro', component: AprobacionPreRegistro, meta: {requiresAuth: true, roles: [ROLES.ADMINISTRADORES, ROLES.OFICIAL_CUMPLIMIENTO]}},
     {path: '/activar-cuenta', component: ActivarCuenta},
+    // H-12: deshabilitada hasta conectar con backend real.
+    // {path: '/evaluacion-proveedores', component: EvaluacionProveedores,
+    // meta: {
+    //     requiresAuth: true,
+    //     roles: [ROLES.ADMINISTRADORES, ROLES.OFICIAL_CUMPLIMIENTO]
+    // }
+    // }
 ]
 
 export const router = createRouter({

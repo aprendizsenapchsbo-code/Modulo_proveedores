@@ -1210,10 +1210,10 @@ onUnmounted(() => {
                 <div class="btn-logout" style="display: flex; align-items: center; gap: 10px;">
                     <!-- Menú de administración -->
                     <q-btn-dropdown
-                        v-if="usuarioStore.usuario?.rol === 'administradores'"
+                        v-if="usuarioStore.usuario?.rol === 'administradores' || usuarioStore.usuario?.rol === 'oficial_cumplimiento'"
                         flat
                         round
-                        dende
+                        dense
                         icon="manage_accounts"
                         color="secondary"
                         class="btn-admin"
@@ -1225,9 +1225,9 @@ onUnmounted(() => {
                             </q-item-label>
                             <q-separator />
 
-                            <q-item clickable v-close-popup @click="persistentUsuario = true" class="menu-admin__item">
+                            <q-item v-if="esAdmin" clickable v-close-popup @click="persistentUsuario = true" class="menu-admin__item">
                                 <q-item-section avatar>
-                                    <q-icon class="person_add" color="secondary" />
+                                    <q-icon name="person_add" color="secondary" />
                                 </q-item-section>
                                 <q-item-section>
                                     <q-item-label class="text-weight-medium">Crear usuario</q-item-label>
@@ -1235,7 +1235,7 @@ onUnmounted(() => {
                                 </q-item-section>
                             </q-item>
 
-                            <q-item clickable v-close-popup @click="persistentCron = true" class="menu-admin__item">
+                            <q-item v-if="esAdmin" clickable v-close-popup @click="persistentCron = true" class="menu-admin__item">
                                 <q-item-section avatar>
                                     <q-icon name="schedule" color="secondary" />
                                 </q-item-section>
@@ -1259,7 +1259,28 @@ onUnmounted(() => {
                                 </q-item-section>
                             </q-item>
 
-                            <q-item clickable v-close-popup :disable="descargandoReporteProveedores" @click="descargarReporteProveedoresAuditoria" class="menu-admin__item">
+                            <!-- H-12: ruta deshabilitada hasta conectar con backend real.
+                            <q-item 
+                                clickable
+                                v-close-popup
+                                @click="router.push('/evaluacion-proveedores')"
+                                class="menu-admin__item"
+                            >
+                                <q-item-section avatar>
+                                    <q-icon name="assignment_turned_in" color="secondary" />
+                                </q-item-section>
+                                <q-item-section>
+                                    <q-item-label class="text-weight-medium">
+                                        Evaluación de proveedores
+                                    </q-item-label>
+                                    <q-item-label caption>
+                                        Diligenciar el formato ADM-FO-06 y consultar historial anual
+                                    </q-item-label>
+                                </q-item-section>
+                            </q-item>
+                            -->
+
+                            <q-item v-if="esAdmin" clickable v-close-popup :disable="descargandoReporteProveedores" @click="descargarReporteProveedoresAuditoria" class="menu-admin__item">
                                 <q-item-section avatar>
                                     <q-icon :name="descargandoReporteProveedores ? 'hourglass_empty' : 'download'" color="primary" />
                                 </q-item-section>
@@ -1480,51 +1501,51 @@ onUnmounted(() => {
                                 <!-- Botón para visualizar la información del proveedor -->
                                 <div class="row no-wrap q-gutter-xs">
                                     <q-btn
-                                       flat
-                                       icon="visibility"
-                                       color="secondary"
-                                       @click="abrirModalVisualizar(props.row)"
+                                        flat
+                                        icon="visibility"
+                                        color="secondary"
+                                        @click="abrirModalVisualizar(props.row)"
                                     >
-                                       <q-tooltip transition-show="scale" transition-hide="scale">
-                                           Visualizar información del proveedor
-                                       </q-tooltip>
+                                        <q-tooltip transition-show="scale" transition-hide="scale">
+                                            Visualizar información del proveedor
+                                        </q-tooltip>
                                     </q-btn>
-                                   <!-- Botón de editar -->
-                                   <q-btn 
+                                    <!-- Botón de editar -->
+                                    <q-btn 
                                         v-if="esAdmin"
                                         flat round dense
                                         icon="edit" 
                                         color="primary" 
                                         @click="abrirModalEditar(props.row)"
-                                   >
-                                       <q-tooltip transition-show="scale" transition-hide="scale">
-                                           Editar proveedor
-                                       </q-tooltip>
-                                   </q-btn>
-                                   <!-- Botón de eliminar -->
-                                   <q-btn 
+                                    >
+                                        <q-tooltip transition-show="scale" transition-hide="scale">
+                                            Editar proveedor
+                                        </q-tooltip>
+                                    </q-btn>
+                                    <!-- Botón de eliminar -->
+                                    <q-btn 
                                         v-if="esAdmin"
                                         flat round dense
                                         icon="person_off" 
                                         color="grey" 
                                         @click="inactivarProveedor(props.row)" 
-                                   >
+                                    >
                                         <q-tooltip transition-show="flip-right" transition-hide="flip-left">
-                                           Inactivar proveedor
-                                       </q-tooltip>
+                                            Inactivar proveedor
+                                        </q-tooltip>
                                     </q-btn>
-                                   <!-- Botón solicitar actualización -->
-                                   <q-btn 
+                                    <!-- Botón solicitar actualización -->
+                                    <q-btn 
                                         v-if="esAdmin"
                                         flat round dense
                                         icon="email" 
                                         color="warning"
                                         @click="solicitarActualizacionProveedor(props.row)
-                                   ">
-                                       <q-tooltip transition-show="scale" transition-hide="scale">
-                                           Solicitar actualización al proveedor
-                                       </q-tooltip>
-                                   </q-btn>
+                                    ">
+                                        <q-tooltip transition-show="scale" transition-hide="scale">
+                                            Solicitar actualización al proveedor
+                                        </q-tooltip>
+                                    </q-btn>
                                 </div>
                             </q-td>
                         </template>
