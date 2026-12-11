@@ -5,6 +5,7 @@ import { useAprobarPreRegistroStore } from '../stores/aprobarPreRegistro.js';
 import { useUsuarioStore } from '../stores/usuario.js';
 import { errorNotify, exitoNotify } from '../composables/Notify.js';
 import apiClient from '../services/axios.js';
+import { construirUrlDocumento } from '../utils/urlDocumento.js';
 
 const route = useRoute();
 const aprobarPreRegistro = useAprobarPreRegistroStore();
@@ -200,7 +201,9 @@ const getColorDocumento = (tipo) => {
     return colores[tipo] || 'grey-7';
 };
 
-const abrirDocumento = async (url) => {
+const abrirDocumento = async (nombre) => {
+    const razonSocial = proveedor.value?.RazonSocial || route.params.razonSocial;
+    const url = construirUrlDocumento(apiClient.defaults.baseURL, razonSocial, nombre);
     if (!url) {
         errorNotify('URL del documento no disponible');
         return;
@@ -220,7 +223,9 @@ const abrirDocumento = async (url) => {
     }
 };
 
-const descargarDocumento = async (url, nombre) => {
+const descargarDocumento = async (nombre) => {
+    const razonSocial = proveedor.value?.RazonSocial || route.params.razonSocial;
+    const url = construirUrlDocumento(apiClient.defaults.baseURL, razonSocial, nombre);
     if (!url) {
         errorNotify('URL del documento no disponible');
         return;
@@ -235,7 +240,6 @@ const descargarDocumento = async (url, nombre) => {
         const blobUrl = URL.createObjectURL(blob);
         link.href = blobUrl;
         link.download = nombre || 'documento';
-        link.target = 'noopener,noreferrer';
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -540,11 +544,11 @@ const descargarDocumento = async (url, nombre) => {
 
                     <q-item-section side>
                         <div class="row q-gutter-xs">
-                            <q-btn flat round dense icon="visibility" color="primary" @click="abrirDocumento(doc.url)">
+                            <q-btn flat round dense icon="visibility" color="primary" @click="abrirDocumento(doc.nombre)">
                                 <q-tooltip>Ver</q-tooltip>
                             </q-btn>
                             <q-btn flat round dense icon="download" color="secondary"
-                                @click="descargarDocumento(doc.url, doc.nombre)">
+                                @click="descargarDocumento(doc.nombre)">
                                 <q-tooltip>Descargar</q-tooltip>
                             </q-btn>
                         </div>
