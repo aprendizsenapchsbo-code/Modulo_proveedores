@@ -10,7 +10,6 @@ export const useAprobarPreRegistroStore = defineStore("aprobacionPreRegistro", (
 
     // Función para obtener el proveedor mediante el id
     async function proveedorData(razonSocial) {
-        console.log('Proveedor encontrado: ', razonSocial)
         // Se guarda el ID localmente
         razonSocialProveedor.value = razonSocial;
 
@@ -28,11 +27,9 @@ export const useAprobarPreRegistroStore = defineStore("aprobacionPreRegistro", (
                 error.value = response.data.msg || 'No se pudo cargar la información del proveedor'
             }
             // Guardamos la respuesta del llamado
-            console.log('Respuesta completa:', response);
-            console.log('Datos del proveedor:', response.data);
 
         } catch (err) {
-            console.error("Error al obtener datos del proveedor", err)
+            console.error("Error al obtener datos del proveedor:", err?.message || 'Error')
             error.value = err.response?.data?.msg || "No se pudo cargar la información del proveedor.";
         } finally {
             // Finalizamos la carga

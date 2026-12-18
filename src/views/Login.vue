@@ -29,18 +29,6 @@ const passwordRules = [
     val => (val && val.length > 0) || 'El campo contraseña es obligatorio'
 ]
 
-async function handleLogin() {
-    try {
-        await usuarioStore.usuario(credentials)
-
-        //lógica de redirección
-        const redirectPath = route.query.redirect || '/'
-        router.push(redirectPath)
-    } catch (error) {
-        console.log('Error al redireccionar', error);
-    }
-}
-
 async function login() {
     loading.value = true
     try {
@@ -50,9 +38,6 @@ async function login() {
             password: password.value
         });
 
-        console.log("Login exitoso: ", r.data);
-        // console.log("Token: ", r.data.data.token);
-
         usuarioStore.setUsuario(r.data.usuario); // Guardar el usuario en el store
         usuarioStore.setToken(r.data.token); // Guardar el token en el store
 
@@ -61,11 +46,12 @@ async function login() {
 
         exitoNotify(`¡Bienvenido, ${r.data.usuario.nombre}!`);
 
-        const redirectPath = route.query.redirect || '/dashboard'
+        const redirect = route.query.redirect
+        const redirectPath = typeof redirect === 'string' && /^\/(?!\/)/.test(redirect) ? redirect : '/dashboard'
         await router.push(redirectPath)
         
     } catch (error) {
-        console.error("Error al iniciar sesión", error.response?.data || error);
+        console.error("Error al iniciar sesión:", error?.message || 'Error');
         errorNotify(error.response?.data?.msg || 'Error al iniciar sesión');
     
     } finally {

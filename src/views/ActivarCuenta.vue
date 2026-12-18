@@ -19,7 +19,7 @@ const listo = ref(false);
 const fuerza = computed(() => {
     const p = password.value;
     let s = 0;
-    if (p.length >= 8) s++;
+    if (p.length >= 12) s++;
     if (/[A-Z]/.test(p) && /[a-z]/.test(p)) s++;
     if (/\d/.test(p)) s++;
     if (/[^A-Za-z0-9]/.test(p)) s++;
@@ -43,7 +43,7 @@ const getColorBarra = (nivel) => {
 // Función activar
 async function activar() {
     if (!token) return errorNotify('Enlace inválido');
-    if (password.value.length < 8) return errorNotify('Mínimo 8 caracteres');
+    if (password.value.length < 12) return errorNotify('Mínimo 12 caracteres');
     if (!coinciden.value) return errorNotify('Las contraseñas no coinciden');
     loading.value = true;
     try {
@@ -92,7 +92,7 @@ async function activar() {
                 type="password" 
                 label="Nueva contraseña" 
                 lazy-rules 
-                :rules="[v => v.length >= 8 || 'Mínimo 8 caracteres']"
+                :rules="[v => v.length >= 12 || 'Mínimo 12 caracteres']"
                 >
                 <template #append>
                     <q-icon name="lock" />
@@ -138,7 +138,7 @@ async function activar() {
                 unelevated 
                 class="q-mt-lg full-width" 
                 :loading="loading" 
-                :disable="loading || !coinciden || password.length < 8"
+                :disable="loading || !coinciden || password.length < 12"
                 style="background: #6fc33d; color: #142808; font-weight: 700;"
                 label="Activar mi cuenta" 
                 />

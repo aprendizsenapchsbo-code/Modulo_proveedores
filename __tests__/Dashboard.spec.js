@@ -1,6 +1,5 @@
-import { ref } from "vue";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { mount } from "@vue/test-utils";
+import { mount, flushPromises } from "@vue/test-utils";
 import { setActivePinia } from "pinia";
 import { createTestingPinia } from "@pinia/testing";
 
@@ -12,6 +11,7 @@ const {
     mockDelete,
     mockExitoNotify,
     mockErrorNotify,
+    mockAvisoNotify,
     mockPush
 } = vi.hoisted(() => ({
     mockGet: vi.fn(),
@@ -20,6 +20,7 @@ const {
     mockDelete: vi.fn(),
     mockExitoNotify: vi.fn(),
     mockErrorNotify: vi.fn(),
+    mockAvisoNotify: vi.fn(),
     mockPush: vi.fn(),
 }));
 
@@ -33,11 +34,13 @@ const localStorageMock = vi.hoisted(() => ({
 global.localStorage = localStorageMock;
 
 // Mock del composable useProveedorPaginados
+// vi.hoisted() se ejecuta antes de los imports: no se puede usar ref() de Vue
+// aquí. Se usan objetos con .value, que es lo único que el test necesita.
 const mockProveedoresPaginados = vi.hoisted(() => ({
-    proveedores: ref([]),
-    loading: ref(false),
-    hasMore: ref(true),
-    nextSkipToken: ref(null),
+    proveedores: { value: [] },
+    loading: { value: false },
+    hasMore: { value: true },
+    nextSkipToken: { value: null },
     cargarPagina: vi.fn(),
     cargarSiguiente: vi.fn(),
     recargar: vi.fn(),
@@ -45,6 +48,14 @@ const mockProveedoresPaginados = vi.hoisted(() => ({
 
 // Mock de Quasar
 vi.mock('quasar', () => ({
+    useQuasar: vi.fn(() => ({
+        loading: { show: vi.fn(), hide: vi.fn() },
+        screen: {
+            xs: false, sm: false, md: false,
+            gt: { xs: false },
+            lt: { sm: false, md: false }
+        }
+    })),
     QForm: {
         template: `<form @submit="$emit(\'submit\', $event)"><slot/></form>`,
     },
@@ -180,6 +191,29 @@ vi.mock('quasar', () => ({
         name: 'QBtnGroup',
         template: '<div><slot /></div>',
     },
+    QMenu: {
+        name: 'QMenu',
+        template: '<div><slot /></div>',
+    },
+    QAvatar: {
+        name: 'QAvatar',
+        template: '<div><slot /></div>',
+        props: ['size', 'color', 'textColor', 'icon'],
+    },
+    QSpace: {
+        name: 'QSpace',
+        template: '<span />',
+    },
+    QSpinnerTail: {
+        name: 'QSpinnerTail',
+        template: '<span>loading</span>',
+        props: ['color', 'size'],
+    },
+    QBanner: {
+        name: 'QBanner',
+        template: '<div><slot /><slot name="avatar" /></div>',
+        props: ['rounded', 'class'],
+    },
 }));
 
 // Mocks de dependencias
@@ -195,6 +229,7 @@ vi.mock('../src/services/axios.js', () => ({
 vi.mock('../src/composables/Notify.js', () => ({
     exitoNotify: mockExitoNotify,
     errorNotify: mockErrorNotify,
+    avisoNotify: mockAvisoNotify,
 }));
 
 vi.mock('../src/composables/useProveedorPaginado.js', () => ({
@@ -224,12 +259,12 @@ describe('Dashboard.vue', () => {
     let wrapper;
 
     // Helper para montar el componente
-    function mountDashboard() {
+    function mountDashboard(rol = 'usuario') {
         const pinia = createTestingPinia({
             stubActions: false,
             initialState: {
                 usuario: {
-                    usuario: { nombre: 'Admin', rol: 'Administrador' },
+                    usuario: { nombre: 'Usuario Prueba', rol },
                     token: 'fake-token'
                 },
             },
@@ -270,6 +305,25 @@ describe('Dashboard.vue', () => {
         it('El componente se renderiza sin errores', () => {
             wrapper = mountDashboard();
             expect(wrapper.exists()).toBe(true);
+        });
+
+        it('un usuario no admin no pide la configuración del cron', async () => {
+            mockGet.mockResolvedValue({ data: { success: false } });
+
+            wrapper = mountDashboard();
+            await flushPromises();
+
+            expect(mockGet).toHaveBeenCalledWith('api/proveedor/resumen');
+            expect(mockGet).not.toHaveBeenCalledWith('api/proveedor/admin/cron-config');
+        });
+
+        it('un usuario no admin no ve el reenvío de correos', async () => {
+            mockGet.mockResolvedValue({ data: { success: false } });
+
+            wrapper = mountDashboard();
+            await flushPromises();
+
+            expect(wrapper.text()).not.toContain('Reenviar Correo');
         });
     })
 })

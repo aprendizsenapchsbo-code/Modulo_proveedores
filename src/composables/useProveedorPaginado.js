@@ -21,7 +21,7 @@ export function useProveedoresPaginados(limit = 10) {
             const params = { limit }
             if (skipToken) params.skipToken = skipToken
 
-            const response = await apiClient.get('/api/proveedor', { params, headers })
+            const response = await apiClient.get('/api/proveedor/buscar', { params, headers })
             const { data, hasMore: hasMoreData, nextSkipToken: nextToken } = response.data
 
             if (!skipToken) {
@@ -37,7 +37,7 @@ export function useProveedoresPaginados(limit = 10) {
         
         } catch (err) {
             error.value = err.response?.data?.msg || err.message || 'Error al cargar proveedores'
-            console.error('Error en cargarPagina:', err)
+            console.error('Error en cargarPagina:', err?.message || 'Error')
             throw err
         } finally {
             loading.value = false

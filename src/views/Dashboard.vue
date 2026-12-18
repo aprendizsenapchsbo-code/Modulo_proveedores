@@ -9,9 +9,13 @@ import { useAprobarPreRegistroStore } from '../stores/aprobarPreRegistro.js';
 import { useConfirm } from '../composables/useConfirm.js';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import ReenvioCorreo from '../components/ReenvioCorreo.vue';
-import { exitoNotify, errorNotify } from '../composables/Notify';
+import { exitoNotify, errorNotify, avisoNotify } from '../composables/Notify';
+import { construirUrlDocumento } from '../utils/urlDocumento.js';
 import { useProveedoresPaginados } from '../composables/useProveedorPaginado.js';
 import apiClient from '../services/axios.js';
+import { departamentosColombia, tiposDocumentoColombia, tiposDocumentoExterior, tiposCuentaBancaria } from '../data/catalogos.js';
+import { buscarDepartamentosPorNombre, buscarMunicipios, buscarPaisPorNombre, etiquetaConCodigo } from '../data/catalogoDaneDian.js';
+import { RESPONSABILIDADES_TRIBUTARIAS_RUT, parsearResponsabilidadesRUT, serializarResponsabilidadesRUT, descripcionResponsabilidadesRUT } from '../data/responsabilidadesTributariasRUT.js';
 import logo from '../assets/img/Logo_login.png';
 
 // 2. INSTANCIAS
@@ -30,7 +34,12 @@ const passwordUsuario = ref('');
 const rolUsuario = ref(null);
 const loadingCrearUsuario = ref(false);
 const creadoConExito = ref(false);  // Controla el paso de "éxito" dentro del modal
-const rolChipColor = (rol) => rol === 'admin' ? '#3454D1' : '#6FC33D';
+const rolChipColor = (rol) => {
+    const r = String(rol || '').toLowerCase();
+    if (r === 'administradores' || r === 'admin') return '#3454D1';
+    if (r === 'oficial_cumplimiento') return '#7B1FA2';
+    if (r === 'consulta') return '#6FC33D';
+};
 
 // Formulario de invitación
 const CorreoElectronico = ref('');
@@ -55,6 +64,7 @@ const loadingEdicion = ref(false);
 
 const expresionCron = ref('');
 const guardandoExpresion = ref(false);
+const descargandoReporteProveedores = ref(false);
 const persistentCron = ref(false);
 const guardadoOk = ref(false);
 
@@ -88,16 +98,49 @@ const emailRules = [
 ];
 
 const optionsRol = [
-    { label: 'Usuario', value: 'usuario' },
-    { label: 'Administrador', value: 'admin' }
+    { label: 'Administrador', value: 'administradores' },
+    { label: 'Oficial de Cumplimiento', value: 'oficial_cumplimiento' },
+    { label: 'Consulta', value: 'consulta' }
 ];
 
 const optionsTipo = [
-    'Ferretería y materiales de construcción', 'EPP', 'Servicios generales', 'Suministros industriales', 'Tecnología', 'Diseño de obras civiles', 'Otro'
+    'Ferretería y materiales de construcción',
+    'EPP',
+    'Aseo, cafetería y servicios generales',
+    'Consultoría ambiental',
+    'Suministros industriales',
+    'Tecnología',
+    'Diseño de obras civiles',
+    'Transporte y logística',
+    'Mantenimiento y reparaciones',
+    'Seguridad y vigilancia',
+    'Combustibles y lubricantes',
+    'Equipos, maquinaria y alquiler',
+    'Servicios profesionales y consultoría',
+    'Suministros de oficina y papelería',
+    'Salud ocupacional y SST',
+    'Comunicaciones e impresión',
+    'Gestión de residuos y servicios ambientales',
+    'Otro'
 ];
 
 const optionsEstado = [
     'Invitación_enviada', 'Pre-registro', 'Registrado', 'Actualizado', 'Pendiente Actualización', 'Inactivo'
+];
+
+const opcionesResponsabilidadesRUTEdit = ref(RESPONSABILIDADES_TRIBUTARIAS_RUT);
+function filtrarResponsabilidadesRUTEdit(val, update) {
+    update(() => {
+        const needle = (val || '').toLowerCase().trim();
+        opcionesResponsabilidadesRUTEdit.value = !needle
+            ? RESPONSABILIDADES_TRIBUTARIAS_RUT
+            : RESPONSABILIDADES_TRIBUTARIAS_RUT.filter(o => o.value.toLowerCase().includes(needle) || o.label.toLowerCase().includes(needle));
+    });
+}
+
+const optionsFiltroEstado = [
+    'Pendientes de revisión',
+    ...optionsEstado
 ];
 
 // 5. COLUMNAS DE LA TABLA
@@ -221,6 +264,20 @@ const columns = [
         props: { 'data-th': 'estadoProveedor' }
     },
     {
+        name: 'tipoRevision',
+        label: 'Tipo de revisión',
+        field: row => {
+            if (row.estadoProveedor === 'Pre-registro') return 'Prerregistro';
+            if (row.estadoProveedor === 'Pendiente Actualización') return 'Actualización';
+            return '-';
+        },
+        sortable: true,
+        align: 'center',
+        style: 'min-width: 140px',
+        headerProps: { 'data-th': 'tipoRevision' },
+        props: { 'data-th': 'tipoRevision' }
+    },
+    {
         name: 'Opciones',
         label: 'Opciones',
         field: 'Opciones',
@@ -278,14 +335,16 @@ const loadingTabla = computed(() => {
 
 // Columnas visibles
 const columnasVisibles = computed(() => {
+    const incluirTipoRevision = esOficialCumplimiento.value;
+
     // Móvil pequeño:
     if ($q.screen.xs) {
-        return ['NIT', 'RazonSocial', 'estadoProveedor', 'Opciones'];
+        return ['NIT', 'RazonSocial', ...(incluirTipoRevision ? ['tipoRevision'] : []), 'estadoProveedor', 'Opciones'];
     }
 
     // Móvil grande / tablet chica
     if ($q.screen.sm) {
-        return ['NIT', 'RazonSocial', 'Ciudad', 'estadoProveedor', 'Opciones'];
+        return ['NIT', 'RazonSocial', 'Ciudad', ...(incluirTipoRevision ? ['tipoRevision'] : []), 'estadoProveedor', 'Opciones'];
     }
 
     // Tablet / laptop chica
@@ -296,6 +355,7 @@ const columnasVisibles = computed(() => {
             'Ciudad',
             'CorreoElectronico',
             'estadoEnlace',
+            ...(incluirTipoRevision ? ['tipoRevision'] : []),
             'estadoProveedor',
             'Opciones'
         ];
@@ -315,8 +375,11 @@ const cumplimientoGeneral = computed(() => {
     return t === 0 ? 0 : Math.round((( t - resumen.value.pendientesActualizacion ) / t) * 100);
 });
 
-// ¿El usuario logueado es administrador?
-const esAdmin = computed(() => usuarioStore.usuario?.rol === 'admin');
+// Roles / permisos
+const esAdmin = computed(() => usuarioStore.esAdministrador);
+const puedeAprobar = computed(() => usuarioStore.puedeAprobar);
+const esOficialCumplimiento = computed(() => usuarioStore.esOficialCumplimiento);
+const esSoloLectura = computed(() => usuarioStore.esSoloLectura);
 
 // Feedback visual SIN parser: solo detecta campos llenos/vacíos
 const CRON_LABELS = ['Minuto', 'Hora', 'Día', 'Mes', 'Día-Sem'];
@@ -328,6 +391,20 @@ const cronValido = computed(() => cronTokens.value.every(t => t.filled));
 const cronCompletos = computed(() => cronTokens.value.filter(t => t.filled).length);
 
 // 8. HELPERS PUROS (sin efectos)
+function paisConCodigo(nombre, codigoGuardado) {
+    const p = buscarPaisPorNombre(nombre);
+    return etiquetaConCodigo(nombre, codigoGuardado || p?.codigo);
+}
+function departamentoConCodigo(nombre, codigoGuardado) {
+    const d = buscarDepartamentosPorNombre(nombre);
+    return etiquetaConCodigo(nombre, codigoGuardado || d?.codigo);
+}
+function ciudadConCodigo(nombreCiudad, nombreDepartamento,  codigoGuardado) {
+    const d = buscarDepartamentosPorNombre(nombreDepartamento);
+    const m = buscarMunicipios(nombreCiudad, d?.codigo);
+    return etiquetaConCodigo(nombreCiudad, codigoGuardado || m?.codigoMunicipio);
+}
+
 const formatearRazonSocial = (texto = '') => {
     const limpio = String(texto || '').trim().replace(/\s+/g, ' ');
 
@@ -380,14 +457,17 @@ const getColorDocumento = (tipo) => {
         'COPIA DE DOCUMENTO DE IDENTIFICACION': 'warning',
         'COPIA DE DOCUMENTO DE IDENTIFICACION DEL REPRESENTANTE LEGAL': 'warning',
         '2 CERTIFICADOS COMERCIALES': 'info',
-        'ESTADOS FINANCIEROS COMPARATIVOS DE LOS (2) ÚLTIMOS AÑOS.': 'negative'
+        'ESTADOS FINANCIEROS COMPARATIVOS DE LOS (2) ÚLTIMOS AÑOS.': 'negative',
+        'EVALUACIÓN DE RIESGOS': 'deep-orange'
     };
     return colores[tipo] || 'grey-7';
 };
 
 // 9. ACCIONES SOBRE DOCUMENTOS
-const abrirDocumento = async (url) => {
-    // console.log('Documento a abrir:', url)
+const abrirDocumento = async (razonSocial, nombre) => {
+    // FE-007: la URL se construye con el origen fijo de la API; no se usa
+    // documento.url, así el JWT nunca se envía a un host externo.
+    const url = construirUrlDocumento(apiClient.defaults.baseURL, razonSocial, nombre)
     if (!url) {
         errorNotify('URL del documento no disponible')
         return;
@@ -403,18 +483,21 @@ const abrirDocumento = async (url) => {
         if (!response.ok) throw new Error('Error al obtener el documento');
         const blob = await response.blob();
         const blobUrl = URL.createObjectURL(blob);
-        window.open(blobUrl, '_blank');
+        window.open(blobUrl, '_blank', 'noopener,noreferrer');
 
         // Limpiar la URL después de un tiempo
         setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
     } catch (error) {
-        console.error(error)
+        console.error('Error al abrir el documento:', error?.message || 'Error')
         errorNotify('No se pudo abrir el documento');
     }
 };
 
 // Función para forzar la descarga del documento
-const descargarDocumento = async (url, nombre) => {
+const descargarDocumento = async (razonSocial, nombre) => {
+    // FE-007: misma regla que al abrir; nunca se adjunta el JWT a una URL
+    // que venga de los datos.
+    const url = construirUrlDocumento(apiClient.defaults.baseURL, razonSocial, nombre)
     if (!url) {
         errorNotify('URL del documento no disponible')
         return;
@@ -438,23 +521,238 @@ const descargarDocumento = async (url, nombre) => {
         URL.revokeObjectURL(blobUrl);
 
     } catch (error) {
-        console.error(error)
+        console.error('Error al descargar el documento:', error?.message || 'Error')
         errorNotify('No se pudo descargar el documento');
     }
 };
 
 // 10. ACCIONES DE MODALES / NAVEGACION
+const tiposPersonaSocioEdit = ['Persona Natural', 'Persona Jurídica'];
+
+const crearBeneficiarioFinalVacioEdit = () => ({
+    NombrePersonaNatural: '',
+    TipoNumeroIdentificacion: '',
+    EstructuraTitularidadControl: '',
+    Participacion: null,
+    Direccion: '',
+    CiudadPais: ''
+});
+
+const crearSocioVacioEdit = () => ({
+    RazonSocialNombre: '',
+    TipoPersonaSocio: '',
+    TipoNumeroIdentificacion: '',
+    FechaExpedicion: '',
+    Participacion: null,
+    Direccion: '',
+    Ciudad: '',
+    BeneficiariosFinales: []
+});
+
+function normalizarSocioEdit(socio = {}) {
+    const beneficiarios = Array.isArray(socio.BeneficiariosFinales) ? socio.BeneficiariosFinales : [];
+    return {
+        RazonSocialNombre: socio.RazonSocialNombre ?? '',
+        TipoPersonaSocio: socio.TipoPersonaSocio ?? '',
+        TipoNumeroIdentificacion: socio.TipoNumeroIdentificacion ?? '',
+        FechaExpedicion: socio.FechaExpedicion ?? '',
+        Participacion: socio.Participacion ?? null,
+        Direccion: socio.Direccion ?? '',
+        Ciudad: socio.Ciudad ?? '',
+        BeneficiariosFinales: beneficiarios.map(bf => ({ ...crearBeneficiarioFinalVacioEdit(), ...bf }))
+    };
+}
+
+function esSocioPersonaJuridicaEdit(socio) {
+    return (socio?.TipoPersonaSocio || '') === 'Persona Jurídica';
+}
+
+function agregarSocioEdit() {
+    if (!Array.isArray(formDataEdit.value.AccionistasSocios)) formDataEdit.value.AccionistasSocios = [];
+    formDataEdit.value.AccionistasSocios.push(crearSocioVacioEdit());
+}
+
+function eliminarSocioEdit(idx) {
+    if (!Array.isArray(formDataEdit.value.AccionistasSocios)) return;
+    formDataEdit.value.AccionistasSocios.splice(idx, 1);
+}
+
+function onCambioTipoPersonaSocioEdit(socio) {
+    if (esSocioPersonaJuridicaEdit(socio)) {
+        if (!Array.isArray(socio.BeneficiariosFinales) || socio.BeneficiariosFinales.length === 0) {
+            socio.BeneficiariosFinales = [crearBeneficiarioFinalVacioEdit()];
+        }
+    } else {
+        socio.BeneficiariosFinales = [];
+    }
+}
+
+function agregarBeneficiarioFinalEdit(socio) {
+    if (!Array.isArray(socio.BeneficiariosFinales)) socio.BeneficiariosFinales = [];
+    socio.BeneficiariosFinales.push(crearBeneficiarioFinalVacioEdit());
+}
+
+function eliminarBeneficiarioFinalEdit(socio, bIdx) {
+    if (!Array.isArray(socio.BeneficiariosFinales)) return;
+    socio.BeneficiariosFinales.splice(bIdx, 1);
+}
+
+function normalizarProveedorParaAdmin(proveedor = {}) {
+    const tipo = proveedor.TipoContribuyente || '';
+    const esPJ = tipo === 'Persona Jurídica';
+    return {
+        ...proveedor,
+        TipoEmpresa: proveedor.TipoEmpresa ?? (esPJ ? '' : null),
+        BeneficiarioFinal: proveedor.BeneficiarioFinal ?? (tipo === 'Persona Natural' ? (proveedor.RazonSocial || '') : ''),
+        PersonaContactoContable: proveedor.PersonaContactoContable ?? '',
+        PersonaContactoContableTelefono: proveedor.PersonaContactoContableTelefono ?? '',
+        PersonaContactoContableCorreo: proveedor.PersonaContactoContableCorreo ?? '',
+        RetencionRenta: proveedor.RetencionRenta ?? 'No',
+        TarifaRenta: proveedor.TarifaRenta ?? null,
+        RetencionIVA: proveedor.RetencionIVA ?? 'No',
+        TarifaIVA: proveedor.TarifaIVA ?? null,
+        RetencionICA: proveedor.RetencionICA ?? 'No',
+        TarifaICA: proveedor.TarifaICA ?? null,
+        TieneAccionistas5: proveedor.TieneAccionistas5 ?? (esPJ ? 'No' : null),
+        AccionistasSocios: Array.isArray(proveedor.AccionistasSocios) ? proveedor.AccionistasSocios.map(normalizarSocioEdit) : []
+    };
+}
+
 function abrirModalVisualizar(proveedor, desdeNotificacion = false) {
-    formDataView.value = {...proveedor};
+    formDataView.value = normalizarProveedorParaAdmin(proveedor);
     modalDesdeNotificacion.value = desdeNotificacion;
     persistentView.value = true;
 }
 
+const esColombiaEdit = computed(
+    () => (formDataEdit.value.Pais || '').trim().toLowerCase() === 'colombia'
+);
+const tipoDocumentoOptionsEdit = computed(
+    () => esColombiaEdit.value ? tiposDocumentoColombia : tiposDocumentoExterior
+);
+const requiereDVEdit = computed(
+    () => esColombiaEdit.value && formDataEdit.value.TipoDocumentoProveedor === 'NIT'
+);
+
 // Función para abrir el modal de edición con datos precargados
 function abrirModalEditar(proveedor) {
-    formDataEdit.value = {...proveedor};
+    const base = normalizarProveedorParaAdmin(proveedor);
+    formDataEdit.value = {
+        ...base,
+        Pais: base.Pais || '',
+        TipoDocumentoProveedor: base.TipoDocumentoProveedor || '',
+        DV: base.DV || '',
+        NombreComercial: base.NombreComercial || '',
+        Departamento: base.Departamento || '',
+        PersonaContactoContable: base.PersonaContactoContable || '',
+        PersonaContactoContableTelefono: base.PersonaContactoContableTelefono || '',
+        PersonaContactoContableCorreo: base.PersonaContactoContableCorreo || '',
+        CuentaContablePorPagar: base.CuentaContablePorPagar || '',
+        CuentaContablePorCobrar: base.CuentaContablePorCobrar || '',
+        CuentaContablePorAnticipos: base.CuentaContablePorAnticipos || '',
+        ActividadEconomicaCIIU: base.ActividadEconomicaCIIU || '',
+        ResponsabilidadesTributariasRUT: parsearResponsabilidadesRUT(base.ResponsabilidadesTributariasRUT),
+        Tesoreria_NumeroCuentaBancaria: base.Tesoreria_NumeroCuentaBancaria || '',
+        Tesoreria_TipoCuentaBancaria: base.Tesoreria_TipoCuentaBancaria || '',
+        Tesoreria_NombreBanco: base.Tesoreria_NombreBanco || '',
+        Tesoreria_CodigoSwift: base.Tesoreria_CodigoSwift || '',
+        Tesoreria_CodigoABA: base.Tesoreria_CodigoABA || '',
+        TipoEmpresa: base.TipoEmpresa ?? '',
+        BeneficiarioFinal: base.BeneficiarioFinal ?? '',
+        RetencionRenta: base.RetencionRenta ?? 'No',
+        TarifaRenta: base.TarifaRenta ?? null,
+        RetencionIVA: base.RetencionIVA ?? 'No',
+        TarifaIVA: base.TarifaIVA ?? null,
+        RetencionICA: base.RetencionICA ?? 'No',
+        TarifaICA: base.TarifaICA ?? null,
+        TieneAccionistas5: base.TieneAccionistas5 ?? (base.TipoContribuyente === 'Persona Jurídica' ? 'No' : null),
+        AccionistasSocios: Array.isArray(base.AccionistasSocios) ? base.AccionistasSocios : []
+    };
     persistentEdit.value = true;
 }
+
+function cuentasContablesPorDefecto(pais) {
+    const colombia = (pais || '').trim().toLowerCase() === 'colombia';
+    return colombia
+        ? {
+            CuentaContablePorPagar: '2003-01-001',
+            CuentaContablePorCobrar: '1002-01-001',
+            CuentaContablePorAnticipos: '1006-02-001'
+        }
+        : {
+            CuentaContablePorPagar: '2003-02-001',
+            CuentaContablePorCobrar: '1002-02-001',
+            CuentaContablePorAnticipos: '1006-02-003'
+        };
+}
+
+watch(() => formDataEdit.value.Pais, (nuevoPais) => {
+    if (!persistentEdit.value) return;
+    const colombia = (nuevoPais || '').trim().toLowerCase() === 'colombia';
+    const cuentas = cuentasContablesPorDefecto(nuevoPais);
+    formDataEdit.value.CuentaContablePorPagar = cuentas.CuentaContablePorPagar;
+    formDataEdit.value.CuentaContablePorCobrar = cuentas.CuentaContablePorCobrar;
+    formDataEdit.value.CuentaContablePorAnticipos = cuentas.CuentaContablePorAnticipos;
+
+    if (!colombia) {
+        formDataEdit.value.DV = '';
+        formDataEdit.value.Departamento = '';
+        formDataEdit.value.Tesoreria_TipoCuentaBancaria = '';
+    } else {
+        formDataEdit.value.Tesoreria_CodigoSwift = '';
+        formDataEdit.value.Tesoreria_CodigoABA = '';
+    }
+    const opciones = tipoDocumentoOptionsEdit.value;
+    if (formDataEdit.value.TipoDocumentoProveedor && !opciones.some(o => o.value === formDataEdit.value.TipoDocumentoProveedor)) {
+        formDataEdit.value.TipoDocumentoProveedor = opciones[0]?.value || '';
+    }
+    if (!requiereDVEdit.value) {
+        formDataEdit.value.DV = '';
+    }
+});
+
+watch(() => formDataEdit.value.TipoDocumentoProveedor, () => {
+    if (!persistentEdit.value) return;
+    if (!requiereDVEdit.value) {
+        formDataEdit.value.DV = '';
+    }
+});
+
+watch(() => formDataEdit.value.TipoContribuyente, (nuevoTipo) => {
+    if (!persistentEdit.value) return;
+    if (nuevoTipo === 'Persona Natural') {
+        formDataEdit.value.TipoEmpresa = null;
+        formDataEdit.value.TieneAccionistas5 = null;
+        formDataEdit.value.AccionistasSocios = [];
+        if (!formDataEdit.value.BeneficiarioFinal) {
+            formDataEdit.value.BeneficiarioFinal = formDataEdit.value.RazonSocial || '';
+        }
+    } else if (nuevoTipo === 'Persona Jurídica') {
+        if (formDataEdit.value.TipoEmpresa === null || formDataEdit.value.TipoEmpresa === undefined) formDataEdit.value.TipoEmpresa = '';
+        if (!formDataEdit.value.TieneAccionistas5) formDataEdit.value.TieneAccionistas5 = 'No';
+        if (!Array.isArray(formDataEdit.value.AccionistasSocios)) formDataEdit.value.AccionistasSocios = [];
+    }
+});
+
+watch(() => formDataEdit.value.TieneAccionistas5, (valor) => {
+    if (!persistentEdit.value) return;
+    if (formDataEdit.value.TipoContribuyente !== 'Persona Jurídica') return;
+    if (valor === 'No') {
+        formDataEdit.value.AccionistasSocios = [];
+    } else if (valor === 'Sí' && (!Array.isArray(formDataEdit.value.AccionistasSocios) || formDataEdit.value.AccionistasSocios.length === 0)) {
+        formDataEdit.value.AccionistasSocios = [crearSocioVacioEdit()];
+    }
+});
+
+watch(() => formDataEdit.value.RetencionRenta, (v) => {
+    if ( v !== 'Sí') formDataEdit.value.TarifaRenta === null;
+})
+watch(() => formDataEdit.value.RetencionIVA, (v) => {
+    if ( v !== 'Sí') formDataEdit.value.TarifaIVA === null;
+})
+watch(() => formDataEdit.value.RetencionICA, (v) => {
+    if ( v !== 'Sí') formDataEdit.value.TarifaICA === null;
+})
 
 // Función para la navegación de la aprobación del proveedor
 function irAAprobarPreRegistro() {
@@ -505,7 +803,7 @@ async function crearUsuario() {
         rolUsuario.value = null;
 
     } catch (error) {
-        console.error('Error al crear el usuario:', error);
+        console.error('Error al crear el usuario:', error?.message || 'Error');
         errorNotify(error.response?.data?.msg || 'Error al crear el usuario');
     } finally {
         loadingCrearUsuario.value = false;
@@ -526,24 +824,22 @@ async function enviarInvitacion() {
             }
         })
 
-        console.log('Solicitud enviada:', respuesta.data);
         persistent.value = false
 
         const token = respuesta.data.token || respuesta.data.data?.token;
         if (!token) {
-            console.error('Token no encontrado en la respuesta', respuesta.data);
+            console.error('Token no encontrado en la respuesta');
             errorNotify('No se recibió token del servidor al enviar la invitación');
             return;
         }
 
         proveedorStore.setTokenRegistro(token);
-        console.log('Token de registro guardado:', token);
 
         exitoNotify(`¡Solicitud enviada a ${CorreoElectronico.value}. Link válido por 15 días!`);
-        recargar();
+        await recargar().catch(() => {});
 
     } catch (error) {
-        console.error('Error al enviar la invitación:', error);
+        console.error('Error al enviar la invitación:', error?.message || 'Error');
         errorNotify(error.response?.data?.msg || 'Error al enviar la invitación');
     } finally {
         loadingInvitacion.value = false;
@@ -556,13 +852,50 @@ async function editarProveedor() {
     if (loadingEdicion.value) return;  // evitar doble envío
     loadingEdicion.value = true;
     try {
-        console.log('Razón Social proveedor:', formDataEdit.value.RazonSocial);
         if (!formDataEdit.value.RazonSocial) {
         errorNotify('Error: No se encontró la razón social del proveedor');
         return;
     }
 
+    // Validación de accionistas/socios en edición
+    if (formDataEdit.value.TipoContribuyente === 'Persona Jurídica' && formDataEdit.value.TieneAccionistas5 === 'Sí') {
+        const socios = Array.isArray(formDataEdit.value.AccionistasSocios) ? formDataEdit.value.AccionistasSocios : [];
+        if (socios.length === 0) {
+            errorNotify('Debe agregar al menos un accionista/socio con participación >= 5%.');
+            return;
+        }
+        let suma = 0;
+        for (let i = 0; i < socios.length; i++) {
+            const s = socios[i];
+            const p = Number(s?.Participacion);
+            if (!Number.isFinite(p) || p < 5 || p > 100) {
+                errorNotify(`La participación del socio ${i + 1} debe estar entre 5% y 100%.`);
+                return;
+            }
+            suma += p;
+            if ((s?.TipoPersonaSocio || '') === 'Persona Jurídica') {
+                const bfs = Array.isArray(s?.BeneficiariosFinales) ? s.BeneficiariosFinales : [];
+                if (bfs.length === 0) {
+                    errorNotify(`El socio ${i + 1} es Persona Jurídica: debe agregar al menos un beneficiario final.`);
+                    return;
+                }
+            }
+        }
+        if (suma > 100) {
+            errorNotify('La suma de participaciones de accionistas/socios no puede superar el 100%.');
+            return;
+        }
+    } else if (formDataEdit.value.TipoContribuyente === 'Persona Jurídica' && formDataEdit.value.TieneAccionistas5 === 'No') {
+        formDataEdit.value.AccionistasSocios = [];
+    } else if (formDataEdit.value.TipoContribuyente !== 'Persona Jurídica') {
+        formDataEdit.value.TieneAccionistas5 = null;
+        formDataEdit.value.AccionistasSocios = [];
+    }
+
     const { RazonSocial, Documentos, ...datosParaActualizar } = formDataEdit.value;
+    datosParaActualizar.ResponsabilidadesTributariasRUT = serializarResponsabilidadesRUT(
+        datosParaActualizar.ResponsabilidadesTributariasRUT
+    );
     
     /* Si hay archivos, usar FormData; si no, enviar JSON */
     if (nuevosDocumentosEdit.value && nuevosDocumentosEdit.value.length > 0) {
@@ -600,9 +933,9 @@ async function editarProveedor() {
 exitoNotify('Proveedor actualizado exitosamente');
 persistentEdit.value = false;
 nuevosDocumentosEdit.value = [];
-await recargar(); // Recargar la lista
+await recargar().catch(() => {}); // Recargar la lista
 } catch (error) {
-    console.error('Error al actualizar proveedor:', error);
+    console.error('Error al actualizar proveedor:', error?.message || 'Error');
     errorNotify(error.response?.data?.msg || 'Error al actualizar proveedor');
 } finally {
     loadingEdicion.value = false;
@@ -627,12 +960,11 @@ async function inactivarProveedor(proveedor) {
 
     $q.loading.show({ message: 'Inactivando proveedor...', spinnerColor: 'white' });
     try {
-        console.log('Actualizando estado del proveedor:', proveedor.RazonSocial);
         await apiClient.put(`/api/proveedor/inactivar-proveedor/${proveedor.RazonSocial}`);
         exitoNotify('Estado del proveedor actualizado a Inactivo')
-        recargar();
+        await recargar().catch(() => {});
     } catch (error) {
-        console.error('Error al actualizar el estado del proveedor:', error);
+        console.error('Error al actualizar el estado del proveedor:', error?.message || 'Error');
         errorNotify(error.response?.data?.msg || 'Error al actualizar el estado del proveedor');
     } finally {
         $q.loading.hide();
@@ -656,39 +988,74 @@ async function solicitarActualizacionProveedor(proveedor) {
     if (!ok) return;
 
     try {
-        console.log('Solicitando actualización para proveedor:', proveedor.RazonSocial);
         await apiClient.put(`api/proveedor/${proveedor.RazonSocial}/solicitar-actualizacion`);
         exitoNotify('Solicitud de actualización enviada al proveedor');
 
-        recargar(); // Recargar la lista para reflejar cambios
+        await recargar().catch(() => {}); // Recargar la lista para reflejar cambios
     } catch (error) {
-        console.error('Error al solicitar actualización:', error);
+        console.error('Error al solicitar actualización:', error?.message || 'Error');
         errorNotify(error.response?.data?.msg || 'Error al solicitar actualización');
     }
 }
 
-// Búsqueda remota con debounce
+// Búsqueda remota con debounce y cancelación de peticiones anteriores
+const SEARCH_DEBOUNCE_MS = 200;
+let searchAbortController = null;
+
 // Función para ejecutar búsqueda en el backend
 async function ejecutarBusqueda() {
     if (!modoBusqueda.value) return;  // Seguridad
+
+    if (searchAbortController) {
+        searchAbortController.abort();
+    }
+    const controller = new AbortController();
+    searchAbortController = controller;
+
     buscando.value = true;
     try {
         const params = {};
         if (textBusqueda.value.trim()) params.search = textBusqueda.value.trim();
-        if (modelEstado.value) params.estadoProveedor = modelEstado.value;
+        if (modelEstado.value && modelEstado.value !== 'Pendientes de revisión') {
+            params.estadoProveedor = modelEstado.value;
+        }
         if (modelTipo.value) params.tipoProveedor = modelTipo.value;
+        // FE-004: la búsqueda no debe traer todos los resultados de golpe.
+        params.limit = 200;
 
-        const { data } = await apiClient.get('api/proveedor/buscar', { params });
+        const { data } = await apiClient.get('api/proveedor/buscar', {
+            params,
+            signal: controller.signal,
+            __busqueda: true
+        });
+
+        if (controller.signal.aborted) return;
+
         if (data.success) {
-            resultadosBusqueda.value = data.data;
+            let resultados = Array.isArray(data.data) ? data.data : [];
+            if (modelEstado.value === 'Pendientes de revisión') {
+                resultados = resultados.filter(p => ['Pre-registro', 'Pendiente Actualización'].includes(p.estadoProveedor));
+            }
+            resultadosBusqueda.value = resultados;
+            if (data.hasMore) {
+                avisoNotify('Se muestran los primeros 200 resultados. Afina la búsqueda para ver más.');
+            }
         } else {
             errorNotify('Error en la búsqueda');
         }
     } catch (error) {
-        console.error('Error al buscar proveedores:', error);
+        const cancelado = controller.signal.aborted
+            || error?.name === 'CanceledError'
+            || error?.code === 'ERR_CANCELED'
+            || error?.name === 'AbortError';
+        if (cancelado) return;
+
+        console.error('Error al buscar proveedores:', error?.message || 'Error');
         errorNotify('Error al buscar proveedores');
     } finally {
-        buscando.value = false;
+        if (searchAbortController === controller) {
+            buscando.value = false;
+        }
     }
 }
 
@@ -697,7 +1064,7 @@ async function cargarConfigCron() {
         const { data } = await apiClient.get('api/proveedor/admin/cron-config');
         if (data.success) expresionCron.value = data.expresion;
     } catch (error) {
-        console.error('Error al cargar config cron:', error);
+        console.error('Error al cargar config cron:', error?.message || 'Error');
     }
 }
 
@@ -718,6 +1085,34 @@ async function guardarExpresion() {
     }
 }
 
+async function descargarReporteProveedoresAuditoria() {
+    if (descargandoReporteProveedores.value) return;
+    descargandoReporteProveedores.value = true;
+    try {
+        const response = await apiClient.get('api/proveedor/admin/reporte-proveedores-auditoria', {
+            responseType: 'blob'
+        });
+        const blob = new Blob([response.data], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        const fecha = new Date().toISOString().slice(0, 10);
+        link.href = url;
+        link.download = `reporte-variables-auditoria-${fecha}.xlsx`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+        exitoNotify('Reporte de variables descargado correctamente');
+    } catch (error) {
+        console.error('Error al descargar reporte de variables:', error?.message || 'Error');
+        errorNotify(error.response?.data?.msg || 'Error al descargar el reporte de variables');
+    } finally {
+        descargandoReporteProveedores.value = false;
+    }
+}
+
 // 12. RESUMEN + POLLING
 async function cargarResumen() {
     if (cargandoResumen.value) return;
@@ -732,7 +1127,7 @@ async function cargarResumen() {
             };
         }
     } catch (e) {
-        console.error('Error al cargar resumen:', e);
+        console.error('Error al cargar resumen:', e?.message || 'Error');
     } finally {
         cargandoResumen.value = false;
     }
@@ -770,13 +1165,18 @@ function dispararBusqueda() {
         if (modoBusqueda.value) {
             ejecutarBusqueda();
         } else {
-            // Si se limpiaron los filtros, volvemos a la paginación normal
+            // Si se limpiaron los filtros, cancelar búsqueda en curso y volver a paginación normal
+            if (searchAbortController) {
+                searchAbortController.abort();
+                searchAbortController = null;
+            }
+            buscando.value = false;
             resultadosBusqueda.value = [];
             // Reiniciar paginación
             reset();
-            cargarPagina();
+            cargarPagina().catch(() => {});
         }
-    }, 400);
+    }, SEARCH_DEBOUNCE_MS);
 }
 
 // Observar los cambios en los filtros
@@ -785,20 +1185,39 @@ watch([textBusqueda, modelTipo, modelEstado], () => {
 });
 
 // 14. CICLO DE VIDA
-onMounted(() => {
-    console.log('Usuario en store:', usuarioStore.usuario);
-    console.log('Rol:', usuarioStore.usuario?.rol);
-    cargarPagina();
+onMounted(async () => {
+    if (esOficialCumplimiento.value) {
+        modelEstado.value = 'Pendientes de revisión';
+    }
+
+    try {
+        if (modoBusqueda.value) {
+            await ejecutarBusqueda();
+        } else {
+            await cargarPagina();
+        }
+    } catch {
+        // FE-012: el error ya se registra en el composable; evitar promesa rechazada.
+    }
 
     // Notificaciones: primera carga + polling + control de visibilidad
     cargarResumen();
     iniciarPolling();
     document.addEventListener('visibilitychange', manejarVisibilidad);
 
-    cargarConfigCron();
+    // FE-003: la configuración del cron es solo para admin (el backend
+    // responde 403 a los demás); no se pide para evitar errores innecesarios.
+    if (esAdmin.value) {
+        cargarConfigCron();
+    }
 });
 
 onUnmounted(() => {
+    clearTimeout(timeoutBusqueda);
+    if (searchAbortController) {
+        searchAbortController.abort();
+        searchAbortController = null;
+    }
     detenerPolling();
     document.removeEventListener('visibilitychange', manejarVisibilidad);
 });
@@ -821,10 +1240,10 @@ onUnmounted(() => {
                 <div class="btn-logout" style="display: flex; align-items: center; gap: 10px;">
                     <!-- Menú de administración -->
                     <q-btn-dropdown
-                        v-if="usuarioStore.usuario?.rol === 'admin'"
+                        v-if="usuarioStore.usuario?.rol === 'administradores' || usuarioStore.usuario?.rol === 'oficial_cumplimiento'"
                         flat
                         round
-                        dende
+                        dense
                         icon="manage_accounts"
                         color="secondary"
                         class="btn-admin"
@@ -836,9 +1255,9 @@ onUnmounted(() => {
                             </q-item-label>
                             <q-separator />
 
-                            <q-item clickable v-close-popup @click="persistentUsuario = true" class="menu-admin__item">
+                            <q-item v-if="esAdmin" clickable v-close-popup @click="persistentUsuario = true" class="menu-admin__item">
                                 <q-item-section avatar>
-                                    <q-icon class="person_add" color="secondary" />
+                                    <q-icon name="person_add" color="secondary" />
                                 </q-item-section>
                                 <q-item-section>
                                     <q-item-label class="text-weight-medium">Crear usuario</q-item-label>
@@ -846,7 +1265,7 @@ onUnmounted(() => {
                                 </q-item-section>
                             </q-item>
 
-                            <q-item clickable v-close-popup @click="persistentCron = true" class="menu-admin__item">
+                            <q-item v-if="esAdmin" clickable v-close-popup @click="persistentCron = true" class="menu-admin__item">
                                 <q-item-section avatar>
                                     <q-icon name="schedule" color="secondary" />
                                 </q-item-section>
@@ -856,19 +1275,68 @@ onUnmounted(() => {
                                 </q-item-section>
                             </q-item>
 
+                            <q-item v-if="usuarioStore.usuario?.rol === 'oficial_cumplimiento' || usuarioStore.usuario?.rol === 'administradores'" clickable v-close-popup @click="router.push('/seguimiento-proveedores')" class="menu-admin__item">
+                                <q-item-section avatar>
+                                    <q-icon name="fact_check" color="secondary" />
+                                </q-item-section>
+                                <q-item-section>
+                                    <q-item-label class="text-weight-medium">
+                                        Seguimiento de proveedores
+                                    </q-item-label>
+                                    <q-item-label caption>
+                                        Ver vencimientos, debida diligencia y alertas
+                                    </q-item-label>
+                                </q-item-section>
+                            </q-item>
+
+                            <!-- H-12: ruta deshabilitada hasta conectar con backend real.
+                            <q-item 
+                                clickable
+                                v-close-popup
+                                @click="router.push('/evaluacion-proveedores')"
+                                class="menu-admin__item"
+                            >
+                                <q-item-section avatar>
+                                    <q-icon name="assignment_turned_in" color="secondary" />
+                                </q-item-section>
+                                <q-item-section>
+                                    <q-item-label class="text-weight-medium">
+                                        Evaluación de proveedores
+                                    </q-item-label>
+                                    <q-item-label caption>
+                                        Diligenciar el formato ADM-FO-06 y consultar historial anual
+                                    </q-item-label>
+                                </q-item-section>
+                            </q-item>
+                            -->
+
+                            <q-item v-if="esAdmin" clickable v-close-popup :disable="descargandoReporteProveedores" @click="descargarReporteProveedoresAuditoria" class="menu-admin__item">
+                                <q-item-section avatar>
+                                    <q-icon :name="descargandoReporteProveedores ? 'hourglass_empty' : 'download'" color="primary" />
+                                </q-item-section>
+                                <q-item-section>
+                                    <q-item-label class="text-weight-medium">
+                                        Reporte de proveedores (auditoría)
+                                    </q-item-label>
+                                    <q-item-label caption>
+                                        Descargar Excel con los datos de los proveedores (PN y PJ)
+                                    </q-item-label>
+                                </q-item-section>
+                            </q-item>
+
                             <!-- A futuro: gestionar / listar usuarios -->
-                             <!-- 
-                                <q-item clickable v-close-popup>
+                            
+                                <!-- <q-item clickable v-close-popup>
                                     <q-item-section avatar><q-icon name="group" color="primary" /></q-item-section>
                                     <q-item-section><q-item-label>Gestionar usuarios</q-item-label></q-item-section>
-                                </q-item>
-                             -->
+                                </q-item> -->
+                            
                         </q-list>
                     </q-btn-dropdown>
 
                     <!-- Campana de notificaciones -->
                     <q-btn
-                        v-if="esAdmin"
+                        v-if="puedeAprobar"
                         flat
                         round
                         dense
@@ -891,7 +1359,7 @@ onUnmounted(() => {
                                 <q-separator />
 
                                 <!-- Hay notificaciones -->
-                                 <template v-if="notificaciones.length > 0">
+                                <template v-if="notificaciones.length > 0">
                                     <q-item
                                         v-for="prov in notificaciones"
                                         :key="prov.NIT || prov.RazonSocial"
@@ -907,22 +1375,22 @@ onUnmounted(() => {
                                                 {{ prov.RazonSocial }}
                                             </q-item-label>
                                             <q-item-label caption>
-                                               NIT: {{ prov.NIT }}
+                                                NIT: {{ prov.NIT }}
                                             </q-item-label>
                                         </q-item-section>
                                         <q-item-section side>
                                             <q-badge color="warning" label="Nuevo" />
                                         </q-item-section>
                                     </q-item>
-                                 </template>
+                                </template>
 
-                                 <!-- Sin notificaciones -->
-                                  <q-item v-else>
-                                        <q-item-section class="text-grey-6 text-center q-pa-md">
-                                            <q-icon name="check_circle" size="32px" color="positive" class="q-mb-sm" />
-                                            No hay pre-registros pendientes
-                                        </q-item-section>
-                                  </q-item>
+                                <!-- Sin notificaciones -->
+                                <q-item v-else>
+                                    <q-item-section class="text-grey-6 text-center q-pa-md">
+                                        <q-icon name="check_circle" size="32px" color="positive" class="q-mb-sm" />
+                                        No hay pre-registros pendientes
+                                    </q-item-section>
+                                </q-item>
                             </q-list>
                         </q-menu>
                     </q-btn>
@@ -998,7 +1466,7 @@ onUnmounted(() => {
                         class="selectEstado" 
                         outlined 
                         v-model="modelEstado" 
-                        :options="optionsEstado"
+                        :options="optionsFiltroEstado"
                         label="Estado" 
                         clearable
                     />
@@ -1009,7 +1477,9 @@ onUnmounted(() => {
                         label="Registrar nuevo proveedor" />
                 </div>
 
-                <ReenvioCorreo/>
+                <!-- FE-004: el reenvío es una función de admin; no se muestra
+                    a otros roles para que no disparen la carga de la lista. -->
+                <ReenvioCorreo v-if="esAdmin" />
             </section>
 
             <section class="tablaProveedores">
@@ -1041,57 +1511,71 @@ onUnmounted(() => {
                             </q-td>
                         </template>
 
+                        <!-- Personalizar columna Tipo de revisión -->
+                        <template v-slot:body-cell-tipoRevision="props">
+                            <q-td :props="props">
+                                <q-badge
+                                    v-if="props.row.estadoProveedor === 'Pre-registro' || props.row.estadoProveedor === 'Pendiente Actualización'"
+                                    :color="props.row.estadoProveedor === 'Pre-registro' ? 'orange' : 'deep-purple'"
+                                    class="q-pa-xs"
+                                >
+                                    {{ props.row.estadoProveedor === 'Pre-registro' ? 'Prerregistro' : 'Actualización' }}
+                                </q-badge>
+                                <span v-else>-</span>
+                            </q-td>
+                        </template>
+
                         <!-- Personalizar columna de Opciones -->
                         <template v-slot:body-cell-Opciones="props">
                             <q-td :props="props">
                                 <!-- Botón para visualizar la información del proveedor -->
                                 <div class="row no-wrap q-gutter-xs">
                                     <q-btn
-                                       flat
-                                       icon="visibility"
-                                       color="secondary"
-                                       @click="abrirModalVisualizar(props.row)"
+                                        flat
+                                        icon="visibility"
+                                        color="secondary"
+                                        @click="abrirModalVisualizar(props.row)"
                                     >
-                                       <q-tooltip transition-show="scale" transition-hide="scale">
-                                           Visualizar información del proveedor
-                                       </q-tooltip>
+                                        <q-tooltip transition-show="scale" transition-hide="scale">
+                                            Visualizar información del proveedor
+                                        </q-tooltip>
                                     </q-btn>
-                                   <!-- Botón de editar -->
-                                   <q-btn 
+                                    <!-- Botón de editar -->
+                                    <q-btn 
                                         v-if="esAdmin"
                                         flat round dense
                                         icon="edit" 
                                         color="primary" 
                                         @click="abrirModalEditar(props.row)"
-                                   >
-                                       <q-tooltip transition-show="scale" transition-hide="scale">
-                                           Editar proveedor
-                                       </q-tooltip>
-                                   </q-btn>
-                                   <!-- Botón de eliminar -->
-                                   <q-btn 
+                                    >
+                                        <q-tooltip transition-show="scale" transition-hide="scale">
+                                            Editar proveedor
+                                        </q-tooltip>
+                                    </q-btn>
+                                    <!-- Botón de eliminar -->
+                                    <q-btn 
                                         v-if="esAdmin"
                                         flat round dense
                                         icon="person_off" 
                                         color="grey" 
                                         @click="inactivarProveedor(props.row)" 
-                                   >
+                                    >
                                         <q-tooltip transition-show="flip-right" transition-hide="flip-left">
-                                           Inactivar proveedor
-                                       </q-tooltip>
+                                            Inactivar proveedor
+                                        </q-tooltip>
                                     </q-btn>
-                                   <!-- Botón solicitar actualización -->
-                                   <q-btn 
+                                    <!-- Botón solicitar actualización -->
+                                    <q-btn 
                                         v-if="esAdmin"
                                         flat round dense
                                         icon="email" 
                                         color="warning"
                                         @click="solicitarActualizacionProveedor(props.row)
-                                   ">
-                                       <q-tooltip transition-show="scale" transition-hide="scale">
-                                           Solicitar actualización al proveedor
-                                       </q-tooltip>
-                                   </q-btn>
+                                    ">
+                                        <q-tooltip transition-show="scale" transition-hide="scale">
+                                            Solicitar actualización al proveedor
+                                        </q-tooltip>
+                                    </q-btn>
                                 </div>
                             </q-td>
                         </template>
@@ -1134,7 +1618,7 @@ onUnmounted(() => {
                             color="primary"
                             label="Cargar más proveedores"
                             :loading="loadingPaginado"
-                            @click="cargarSiguiente"
+                            @click="cargarSiguiente().catch(() => {})"
                             no-caps
                         />
                     </div>
@@ -1294,7 +1778,7 @@ onUnmounted(() => {
                                 <q-card-actions align="right">
                                     <q-btn type="submit" :loading="loadingInvitacion"
                                     :disable="loadingInvitacion"
-                                     class="bg-primary text-white" flat
+                                    class="bg-primary text-white" flat
                                         label="Confirmar envio" />
                                 </q-card-actions>
                             </q-card-section>
@@ -1343,7 +1827,13 @@ onUnmounted(() => {
                                     <q-input filled readonly v-model="formDataView.DireccionNotificacion" label="Dirección de Notificación" dense />
                                 </div>
                                 <div class="col-12 col-md-6">
-                                    <q-input filled readonly v-model="formDataView.Ciudad" label="Ciudad" dense />
+                                    <q-input 
+                                        filled 
+                                        readonly 
+                                        :model-value="ciudadConCodigo(formDataView.Ciudad, formDataView.Departamento, formDataView.CodigoMunicipio)"
+                                        label="Ciudad / Municipio" 
+                                        dense 
+                                    />
                                 </div>
                                 <div class="col-12 col-md-6">
                                     <q-select 
@@ -1413,7 +1903,155 @@ onUnmounted(() => {
 
                             <q-separator class="q-my-md" />
 
-                            <!-- SECCIÓN 5: DOCUMENTOS -->
+                            <!-- SECCIÓN 4.1: INFORMACIÓN DE LA PERSONA CONTABLE -->
+                            <p class="text-subtitle1 text-primary q-mb-sm text-weight-bold">Información de la persona contable</p>
+                            <div class="row q-col-gutter-md q-mb-md">
+                                <div class="col-12 col-md-4">
+                                    <q-input filled readonly v-model="formDataView.PersonaContactoContable" label="Nombre completo" dense />
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <q-input filled readonly v-model="formDataView.PersonaContactoContableTelefono" label="Número de teléfono" dense />
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <q-input filled readonly v-model="formDataView.PersonaContactoContableCorreo" label="Correo electrónico" dense type="email" />
+                                </div>
+                            </div>
+
+                            <q-separator class="q-my-md" />
+
+                            <!-- SECCIÓN 5: DATOS CONTABLES Y TESORERÍA -->
+                            <p class="text-subtitle1 text-primary q-mb-sm text-weight-bold">Datos contables y tesorería</p>
+                            <div class="row q-col-gutter-md q-mb-md">
+                                <div class="col-12 col-md-4">
+                                    <q-input 
+                                        filled 
+                                        readonly 
+                                        :model-value="paisConCodigo(formDataView.Pais, formDataView.CodigoPais)" 
+                                        label="País" 
+                                        dense 
+                                    />
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <q-input filled readonly v-model="formDataView.TipoDocumentoProveedor" label="Tipo de identificación" dense />
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <q-input filled readonly v-model="formDataView.DV" label="DV" dense />
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <q-input filled readonly v-model="formDataView.NombreComercial" label="Nombre comercial" dense />
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <q-input 
+                                        filled 
+                                        readonly 
+                                        :model-value="departamentoConCodigo(formDataView.Departamento, formDataView.CodigoDepartamento)" 
+                                        label="Departamento" 
+                                        dense 
+                                    />
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <q-input filled readonly v-model="formDataView.ActividadEconomicaCIIU" label="Actividad económica (CIIU)" dense />
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <q-input filled readonly v-model="formDataView.CuentaContablePorPagar" label="Cuenta contable por pagar" dense />
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <q-input filled readonly v-model="formDataView.CuentaContablePorCobrar" label="Cuenta contable por cobrar" dense />
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <q-input filled readonly v-model="formDataView.CuentaContablePorAnticipos" label="Cuenta contable por anticipos" dense />
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <q-input filled readonly v-model="formDataView.Tesoreria_NombreBanco" label="Banco" dense />
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <q-input filled readonly v-model="formDataView.Tesoreria_TipoCuentaBancaria" label="Tipo de cuenta bancaria" dense />
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <q-input filled readonly v-model="formDataView.Tesoreria_NumeroCuentaBancaria" label="Número de cuenta bancaria" dense />
+                                </div>
+                                <div class="col-12 col-md-3">
+                                    <q-input filled readonly v-model="formDataView.Tesoreria_CodigoSwift" label="Código SWIFT" dense />
+                                </div>
+                                <div class="col-12 col-md-3">
+                                    <q-input filled readonly v-model="formDataView.Tesoreria_CodigoABA" label="Código ABA" dense />
+                                </div>
+                            </div>
+
+                            <q-separator class="q-my-md" />
+
+                            <p class="text-subtitle2 text-primary q-mb-sm text-weight-bold">Información tributaria y empresa</p>
+                            <div class="row q-col-gutter-md q-mb-md">
+                                <div class="col-12 col-md-4">
+                                    <q-input filled readonly v-model="formDataView.TipoEmpresa" label="Tipo de empresa (PJ)" dense />
+                                </div>
+                                <!-- <div class="col-12 col-md-8">
+                                    <q-input filled readonly v-model="formDataView.BeneficiarioFinal" label="Beneficiario final" dense />
+                                </div> -->
+                                <div class="col-12 col-md-7">
+                                    <q-input
+                                        filled
+                                        readonly
+                                        :model-value="(parsearResponsabilidadesRUT(formDataView.ResponsabilidadesTributariasRUT).map(descripcionResponsabilidadesRUT).join(', ')) || 'Sin dato'"
+                                        label="Responsabilidades tributarias RUT"
+                                        dense
+                                        autogrow
+                                    />
+                                </div>
+                                <!-- <div class="col-12 col-md-3">
+                                    <q-input filled readonly v-model="formDataView.RetencionRenta" label="Retención renta" dense />
+                                </div>
+                                <div class="col-12 col-md-3">
+                                    <q-input filled readonly v-model="formDataView.TarifaRenta" label="Tarifa renta (%)" dense />
+                                </div>
+                                <div class="col-12 col-md-3">
+                                    <q-input filled readonly v-model="formDataView.RetencionIVA" label="Retención IVA" dense />
+                                </div>
+                                <div class="col-12 col-md-3">
+                                    <q-input filled readonly v-model="formDataView.TarifaIVA" label="Tarifa IVA (%)" dense />
+                                </div>
+                                <div class="col-12 col-md-3">
+                                    <q-input filled readonly v-model="formDataView.RetencionICA" label="Retención ICA" dense />
+                                </div>
+                                <div class="col-12 col-md-3">
+                                    <q-input filled readonly v-model="formDataView.TarifaICA" label="Tarifa ICA (%)" dense />
+                                </div> -->
+                                <div class="col-12 col-md-6">
+                                    <q-input filled readonly v-model="formDataView.TieneAccionistas5" label="Tiene accionistas/socios >= 5%" dense />
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <q-input filled readonly :model-value="(formDataView.AccionistasSocios || []).length" label="Cantidad de socios registrados" dense />
+                                </div>
+                                <div class="col-12" v-if="(formDataView.AccionistasSocios || []).length">
+                                    <q-expansion-item dense expand-separator icon="groups" label="Ver detalle de accionistas/socios">
+                                        <q-card flat bordered class="q-pa-sm bg-grey-1">
+                                            <div v-for="(s, i) in (formDataView.AccionistasSocios || [])" :key="`vs-${i}`" class="q-mb-sm">
+                                                <div class="text-caption text-weight-bold">Socio {{ i + 1 }}</div>
+                                                <div class="text-caption">Nombre/Razón social: {{ s.RazonSocialNombre || 'Sin dato' }}</div>
+                                                <div class="text-caption">Tipo persona: {{ s.TipoPersonaSocio || 'Sin dato' }} | Identificación: {{ s.TipoNumeroIdentificacion || 'Sin dato' }}</div>
+                                                <div class="text-caption">Participación: {{ s.Participacion ?? 'Sin dato' }}% | Ciudad: {{ s.Ciudad || 'Sin dato' }}</div>
+                                                <div v-if="(s.BeneficiariosFinales || []).length" class="q-ml-sm q-mt-xs">
+                                                    <div class="text-caption text-weight-medium">Beneficiarios finales: {{ s.BeneficiariosFinales.length }}</div>
+                                                    <div 
+                                                    v-for="(bf, bIdx) in (s.BeneficiariosFinales || [])"
+                                                    :key="`vbf-${i}-${bIdx}`"
+                                                    class="q-ml-sm q-mb-xs">
+                                                    <div class="text-caption">• <strong>{{ bf.NombrePersonaNatural || 'Sin dato' }}</strong></div>
+                                                    <div class="text-caption text-grey-8 q-ml-md">Identificación: {{ bf.TipoNumeroIdentificacion || 'Sin dato' }}</div>
+                                                    <div class="text-caption text-grey-8 q-ml-md">Participación: {{ bf.Participacion ?? 'Sin dato' }}% | Estructura: {{ bf.EstructuraTitularidadControl || 'Sin dato' }}</div>
+                                                    <div class="text-caption text-grey-8 q-ml-md">Dirección: {{ bf.Direccion || 'Sin dato' }} | Ciudad/País: {{ bf.CiudadPais || 'Sin dato' }}</div>
+                                                </div>
+                                                </div>
+                                                <q-separator class="q-mt-sm" v-if="i < (formDataView.AccionistasSocios || []).length - 1" />
+                                            </div>
+                                        </q-card>
+                                    </q-expansion-item>
+                                </div>
+                            </div>
+
+                            <q-separator class="q-my-md" />
+
+                            <!-- SECCIÓN 6: DOCUMENTOS -->
                             <p class="text-subtitle1 text-primary q-mb-sm text-weight-bold">Documentos Adjuntos</p>
                             
                             <q-list bordered separator class="rounded-borders bg-white">
@@ -1445,7 +2083,7 @@ onUnmounted(() => {
                                                 dense 
                                                 icon="visibility" 
                                                 color="primary" 
-                                                @click="abrirDocumento(documento.url)"
+                                                @click="abrirDocumento(formDataView.RazonSocial, documento.nombre)"
                                             >
                                                 <q-tooltip>Ver</q-tooltip>
                                             </q-btn>
@@ -1455,7 +2093,7 @@ onUnmounted(() => {
                                                 dense 
                                                 icon="download" 
                                                 color="secondary" 
-                                                @click="descargarDocumento(documento.url, documento.nombre)"
+                                                @click="descargarDocumento(formDataView.RazonSocial, documento.nombre)"
                                             >
                                                 <q-tooltip>Descargar</q-tooltip>
                                             </q-btn>
@@ -1469,14 +2107,13 @@ onUnmounted(() => {
                         <!-- Pie del Modal -->
                         <q-card-actions align="right" class="bg-grey-3">
                             <q-btn
-                                v-if="modalDesdeNotificacion && formDataView.estadoProveedor === 'Pre-registro'"
-                                label="Ir a aprobar pre-registro"
+                                v-if="puedeAprobar && ['Pre-registro', 'Pendiente Actualización'].includes(formDataView.estadoProveedor)"
+                                label="Revisar y aprobar/rechazar"
                                 color="secondary"
-                                icon="open_in_new"
+                                icon="fact_check"
                                 unelevated
                                 class="q-mr-auto"
                                 @click="irAAprobarPreRegistro"
-                                
                             />
                             <q-btn label="Cerrar" color="primary" v-close-popup unelevated />
                         </q-card-actions>
@@ -1501,6 +2138,22 @@ onUnmounted(() => {
                                 <p class="text-h5 text-secondary q-pb-md">Información General</p>
 
                                 <div class="q-mb-md">
+                                    <q-select 
+                                    filled 
+                                    v-model="formDataEdit.TipoContribuyente" 
+                                    :options="['Persona Natural', 'Persona Jurídica']"
+                                    label="Tipo de Contribuyente" />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-select 
+                                    filled 
+                                    v-model="formDataEdit.TipoProveedor"
+                                    :options="optionsTipo" 
+                                    label="Actividad Económica" />
+                                </div>
+
+                                <div class="q-mb-md">
                                     <q-input filled v-model="formDataEdit.NIT"
                                         label="Número de Identificación Tributaria (NIT)" />
                                 </div>
@@ -1522,11 +2175,11 @@ onUnmounted(() => {
                                 </div>
 
                                 <div class="q-mb-md">
-                                    <q-input filled v-model="formDataEdit.Ciudad" label="Ciudad" />
+                                    <q-input filled v-model="formDataEdit.Ciudad" label="Ciudad" :hint="'Código municipio: ' + (formDataEdit.CodigoMunicipio || buscarMunicipios(formDataEdit.Ciudad, buscarDepartamentosPorNombre(formDataEdit.Departamento)?.codigo)?.codigoMunicipio || 'sin código')" />
                                 </div>
 
                                 <div class="q-mb-md">
-                                    <q-input filled v-model="formDataEdit.NombreRepresentante" label="Nombre del Representante" />
+                                    <q-input filled v-model="formDataEdit.NombreRepresentante" label="Nombre del Representante Legal" />
                                 </div>
 
                                 <div class="q-mb-md">
@@ -1534,7 +2187,7 @@ onUnmounted(() => {
                                         filled 
                                         v-model="formDataEdit.TipoDocumentoRepresentante" 
                                         :options="['Cédula de Ciudadanía', 'Cédula de Extranjería', 'Pasaporte', 'Otro']" 
-                                        label="Tipo de Documento del Representante" 
+                                        label="Tipo de Documento del Representante Legal" 
                                         emit-value
                                         map-options
                                     />
@@ -1545,11 +2198,11 @@ onUnmounted(() => {
                                 </div>
 
                                 <div class="q-mb-md">
-                                    <q-input filled v-model="formDataEdit.TelefonoRepresentante" label="Teléfono del Representante" />
+                                    <q-input filled v-model="formDataEdit.TelefonoRepresentante" label="Teléfono del Representante Legal" />
                                 </div>
 
                                 <div class="q-mb-md">
-                                    <q-input filled v-model="formDataEdit.CorreoElectronicoRepresentante" label="Correo Electrónico del Representante" />
+                                    <q-input filled v-model="formDataEdit.CorreoElectronicoRepresentante" label="Correo Electrónico del Representante Legal" />
                                 </div>
 
                                 <div class="q-mb-md">
@@ -1576,20 +2229,270 @@ onUnmounted(() => {
                                     <q-input filled v-model="formDataEdit.CorreoElectronicoResponsable" label="Correo Electrónico del Responsable" />
                                 </div>
 
+                                <p class="text-subtitle1 text-primary q-pt-md q-pb-sm text-weight-bold">Información de la persona contable</p>
+
                                 <div class="q-mb-md">
-                                    <q-select 
-                                    filled 
-                                    v-model="formDataEdit.TipoContribuyente" 
-                                    :options="['Persona Natural', 'Persona Jurídica']"
-                                    label="Tipo de Contribuyente" />
+                                    <q-input filled v-model="formDataEdit.PersonaContactoContable" label="Nombre completo *" />
                                 </div>
 
                                 <div class="q-mb-md">
-                                    <q-select 
-                                    filled 
-                                    v-model="formDataEdit.TipoProveedor"
-                                    :options="['Ferretería y materiales de construcción', 'EPP', 'Servicios generales', 'Suministros industriales', 'Tecnología', 'Diseño de obras civiles', 'Otro']" 
-                                    label="Tipo de Proveedor" />
+                                    <q-input filled v-model="formDataEdit.PersonaContactoContableTelefono" label="Número de teléfono *" />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.PersonaContactoContableCorreo" label="Correo electrónico *" type="email" />
+                                </div>
+
+                                <p class="text-h5 text-secondary q-pt-md q-pb-md">Datos contables y tesorería</p>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.Pais" label="País" :hint="'Código país: ' + (formDataEdit.CodigoPais || buscarPaisPorNombre(formDataEdit.Pais)?.codigo || 'sin código')" />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-select
+                                        filled
+                                        v-model="formDataEdit.TipoDocumentoProveedor"
+                                        :options="tipoDocumentoOptionsEdit"
+                                        label="Tipo de identificación"
+                                        emit-value
+                                        map-options
+                                    />
+                                </div>
+
+                                <div v-if="requiereDVEdit" class="q-mb-md">
+                                    <q-select
+                                        filled
+                                        v-model="formDataEdit.DV"
+                                        :options="['0','1','2','3','4','5','6','7','8','9']"
+                                        label="DV"
+                                        emit-value
+                                        map-options
+                                    />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.NombreComercial" label="Nombre comercial" />
+                                </div>
+
+                                <div v-if="esColombiaEdit" class="q-mb-md">
+                                    <q-select
+                                        filled
+                                        v-model="formDataEdit.Departamento"
+                                        :options="departamentosColombia"
+                                        label="Departamento"
+                                        use-input
+                                        fill-input
+                                        hide-selected
+                                        input-debounce="0"
+                                        :hint="'Código departamento: ' + (formDataEdit.CodigoDepartamento || buscarDepartamentosPorNombre(formDataEdit.Departamento)?.codigo || 'sin código')"
+                                    />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.ActividadEconomicaCIIU" label="Código (CIIU)" maxlength="4" />
+                                </div>
+
+                                <div v-if="formDataEdit.TipoContribuyente === 'Persona Jurídica'" class="q-mb-md">
+                                    <q-select
+                                        filled
+                                        v-model="formDataEdit.TipoEmpresa"
+                                        :options="['Pública', 'Privada', 'Mixta']"
+                                        label="Tipo de empresa"
+                                        emit-value
+                                        map-options
+                                    />
+                                </div>
+
+                                <!-- <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.BeneficiarioFinal" label="Beneficiario final" />
+                                </div> -->
+
+                                <p class="text-subtitle2 text-secondary q-pt-sm q-pb-sm">Información tributaria</p>
+
+                                <div class="q-mb-md">
+                                    <q-select
+                                        filled
+                                        v-model="formDataEdit.ResponsabilidadesTributariasRUT"
+                                        :options="opcionesResponsabilidadesRUTEdit"
+                                        label="Responsabilidades tributarias del RUT"
+                                        multiple
+                                        use-chips
+                                        use-input
+                                        input-debounce="0"
+                                        emit-value
+                                        map-options
+                                        option-value="value"
+                                        option-label="label"
+                                        @filter="filtrarResponsabilidadesRUTEdit"
+                                        clearable
+                                        hint="Seleccione una o varias responsabilidades (código o descripción)"
+                                    />
+                                </div>
+
+                                <!-- <div class="q-mb-md">
+                                    <q-select filled v-model="formDataEdit.RetencionRenta" :options="['Sí','No']" label="Retención de renta" emit-value map-options />
+                                </div>
+                                <div v-if="formDataEdit.RetencionRenta === 'Sí'" class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.TarifaRenta" type="number" step="0.01" min="0" max="100" label="Tarifa retención de renta (%)" />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-select filled v-model="formDataEdit.RetencionIVA" :options="['Sí','No']" label="Retención de IVA" emit-value map-options />
+                                </div>
+                                <div v-if="formDataEdit.RetencionIVA === 'Sí'" class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.TarifaIVA" type="number" step="0.01" min="0" max="100" label="Tarifa retención de IVA (%)" />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-select filled v-model="formDataEdit.RetencionICA" :options="['Sí','No']" label="Retención de ICA" emit-value map-options />
+                                </div>
+                                <div v-if="formDataEdit.RetencionICA === 'Sí'" class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.TarifaICA" type="number" step="0.01" min="0" max="100" label="Tarifa retención de ICA (%)" />
+                                </div> -->
+
+                                <div v-if="formDataEdit.TipoContribuyente === 'Persona Jurídica'" class="q-mb-md">
+                                    <q-select filled v-model="formDataEdit.TieneAccionistas5" :options="['Sí','No']" label="Tiene accionistas/socios >= 5%" emit-value map-options />
+                                </div>
+
+                                <div v-if="formDataEdit.TipoContribuyente === 'Persona Jurídica' && formDataEdit.TieneAccionistas5 === 'Sí'" class="q-mb-md">
+                                    <q-card flat bordered class="q-pa-md bg-grey-1">
+                                        <div class="row items-center justify-between q-mb-md">
+                                            <p class="text-subtitle2 text-primary text-weight-bold q-mb-none">Accionistas / socios (participación ≥ 5%)</p>
+                                            <q-btn color="secondary" outline dense icon="person_add" label="Agregar socio" @click="agregarSocioEdit" />
+                                        </div>
+
+                                        <q-card
+                                            v-for="(socio, idx) in (formDataEdit.AccionistasSocios || [])"
+                                            :key="`edit-socio-${idx}`"
+                                            flat
+                                            bordered
+                                            class="q-mb-md bg-white"
+                                        >
+                                            <q-card-section class="row items-center justify-between bg-grey-2">
+                                                <div class="text-subtitle2 text-weight-bold">Socio {{ idx + 1 }}</div>
+                                                <q-btn flat dense color="negative" icon="delete" label="Eliminar" @click="eliminarSocioEdit(idx)" />
+                                            </q-card-section>
+                                            <q-separator />
+                                            <q-card-section>
+                                                <div class="row q-col-gutter-md">
+                                                    <div class="col-12 col-md-6">
+                                                        <q-input filled dense v-model="socio.RazonSocialNombre" label="Razón social o nombre *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                    </div>
+                                                    <div class="col-12 col-md-6">
+                                                        <q-select
+                                                            filled dense
+                                                            v-model="socio.TipoPersonaSocio"
+                                                            :options="tiposPersonaSocioEdit"
+                                                            label="Tipo de persona del socio *"
+                                                            emit-value map-options
+                                                            :rules="[val => !!val || 'Seleccione el tipo de persona']"
+                                                            @update:model-value="() => onCambioTipoPersonaSocioEdit(socio)"
+                                                        />
+                                                    </div>
+                                                    <div class="col-12 col-md-6">
+                                                        <q-input filled dense v-model="socio.TipoNumeroIdentificacion" label="Tipo y número de identificación *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                    </div>
+                                                    <div class="col-12 col-md-6">
+                                                        <q-input filled dense v-model="socio.FechaExpedicion" type="date" label="Fecha de expedición *" :rules="[val => !!val || 'Campo obligatorio']" />
+                                                    </div>
+                                                    <div class="col-12 col-md-4">
+                                                        <q-input filled dense v-model.number="socio.Participacion" type="number" step="0.01" min="5" max="100" label="Participación (%) *" :rules="[val => (val !== null && val !== '' && !isNaN(Number(val))) || 'Campo obligatorio', val => Number(val) >= 5 || 'Debe ser >= 5%', val => Number(val) <= 100 || 'Debe ser <= 100%']" />
+                                                    </div>
+                                                    <div class="col-12 col-md-8">
+                                                        <q-input filled dense v-model="socio.Direccion" label="Dirección *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                    </div>
+                                                    <div class="col-12 col-md-6">
+                                                        <q-input filled dense v-model="socio.Ciudad" label="Ciudad *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                    </div>
+                                                </div>
+
+                                                <div v-if="esSocioPersonaJuridicaEdit(socio)" class="q-mt-md">
+                                                    <div class="row items-center justify-between q-mb-sm">
+                                                        <p class="text-subtitle2 text-primary text-weight-bold q-mb-none">Beneficiarios finales del socio {{ idx + 1 }}</p>
+                                                        <q-btn color="secondary" outline dense icon="person_add" label="Agregar beneficiario final" @click="agregarBeneficiarioFinalEdit(socio)" />
+                                                    </div>
+
+                                                    <q-card
+                                                        v-for="(bf, bIdx) in (socio.BeneficiariosFinales || [])"
+                                                        :key="`edit-bf-${idx}-${bIdx}`"
+                                                        flat bordered class="q-mb-sm bg-grey-1"
+                                                    >
+                                                        <q-card-section class="row items-center justify-between q-py-sm">
+                                                            <div class="text-caption text-weight-bold">Beneficiario final {{ bIdx + 1 }}</div>
+                                                            <q-btn flat dense color="negative" icon="delete" @click="eliminarBeneficiarioFinalEdit(socio, bIdx)" />
+                                                        </q-card-section>
+                                                        <q-separator />
+                                                        <q-card-section>
+                                                            <div class="row q-col-gutter-md">
+                                                                <div class="col-12 col-md-6">
+                                                                    <q-input filled dense v-model="bf.NombrePersonaNatural" label="Nombre persona natural *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                                </div>
+                                                                <div class="col-12 col-md-6">
+                                                                    <q-input filled dense v-model="bf.TipoNumeroIdentificacion" label="Tipo y número de identificación *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                                </div>
+                                                                <div class="col-12 col-md-6">
+                                                                    <q-input filled dense v-model="bf.EstructuraTitularidadControl" label="Estructura de titularidad y control *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                                </div>
+                                                                <div class="col-12 col-md-6">
+                                                                    <q-input filled dense v-model.number="bf.Participacion" type="number" step="0.01" min="0" max="100" label="Participación (%) *" :rules="[val => (val !== null && val !== '' && !isNaN(Number(val))) || 'Campo obligatorio', val => Number(val) >= 0 || 'Debe ser >= 0%', val => Number(val) <= 100 || 'Debe ser <= 100%']" />
+                                                                </div>
+                                                                <div class="col-12 col-md-6">
+                                                                    <q-input filled dense v-model="bf.Direccion" label="Dirección *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                                </div>
+                                                                <div class="col-12 col-md-6">
+                                                                    <q-input filled dense v-model="bf.CiudadPais" label="Ciudad / País *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                                </div>
+                                                            </div>
+                                                        </q-card-section>
+                                                    </q-card>
+                                                </div>
+                                            </q-card-section>
+                                        </q-card>
+
+                                        <p v-if="!formDataEdit.AccionistasSocios?.length" class="text-caption text-grey-7 q-mb-none">
+                                            No hay socios registrados. Agrega al menos uno si la respuesta es "Sí".
+                                        </p>
+                                    </q-card>
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.CuentaContablePorPagar" label="Cuenta contable por pagar" />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.CuentaContablePorCobrar" label="Cuenta contable por cobrar" />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.CuentaContablePorAnticipos" label="Cuenta contable por anticipos" />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.Tesoreria_NombreBanco" label="Banco" />
+                                </div>
+
+                                <div v-if="esColombiaEdit" class="q-mb-md">
+                                    <q-select
+                                        filled
+                                        v-model="formDataEdit.Tesoreria_TipoCuentaBancaria"
+                                        :options="tiposCuentaBancaria"
+                                        label="Tipo de cuenta bancaria"
+                                        emit-value
+                                        map-options
+                                    />
+                                </div>
+
+                                <div class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.Tesoreria_NumeroCuentaBancaria" label="Número de cuenta bancaria" />
+                                </div>
+
+                                <div v-if="!esColombiaEdit" class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.Tesoreria_CodigoSwift" label="Código SWIFT" />
+                                </div>
+
+                                <div v-if="!esColombiaEdit" class="q-mb-md">
+                                    <q-input filled v-model="formDataEdit.Tesoreria_CodigoABA" label="Código ABA (opcional)" />
                                 </div>
 
                                 <div class="q-mb-md">
@@ -1634,7 +2537,7 @@ onUnmounted(() => {
                                                         dense
                                                         icon="visibility"
                                                         color="primary"
-                                                        @click="abrirDocumento(doc.url)"
+                                                        @click="abrirDocumento(formDataEdit.RazonSocial, doc.nombre)"
                                                     >
                                                     <q-tooltip>Ver documento</q-tooltip>
                                                     </q-btn>
@@ -1644,7 +2547,7 @@ onUnmounted(() => {
                                                         dense
                                                         icon="download"
                                                         color="secondary"
-                                                        @click="descargarDocumento(doc.url, doc.nombre)"
+                                                        @click="descargarDocumento(formDataEdit.RazonSocial, doc.nombre)"
                                                     >
                                                     <q-tooltip>Descargar</q-tooltip>
                                                     </q-btn>

@@ -16,4 +16,13 @@ const errorNotify = function(error) {
     });
 }
 
-export { exitoNotify, errorNotify };
+// FE-004: aviso neutro (por ejemplo, resultados truncados a 200).
+const avisoNotify = function(message) {
+    return Notify.create({
+        type: 'warning',
+        message: message,
+        position: 'top-right'
+    });
+}
+
+export { exitoNotify, errorNotify, avisoNotify };
