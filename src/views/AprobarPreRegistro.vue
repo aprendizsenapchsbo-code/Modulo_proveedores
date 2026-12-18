@@ -1,22 +1,32 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useAprobarPreRegistroStore } from '../stores/aprobarPreRegistro.js';
 import { useUsuarioStore } from '../stores/usuario.js';
 import { errorNotify, exitoNotify } from '../composables/Notify.js';
 import apiClient from '../services/axios.js';
 import { construirUrlDocumento } from '../utils/urlDocumento.js';
+import { parsearResponsabilidadesRUT, descripcionResponsabilidadesRUT } from '../data/responsabilidadesTributariasRUT.js';
 
 const route = useRoute();
+const router = useRouter()
 const aprobarPreRegistro = useAprobarPreRegistroStore();
 const usuarioStore = useUsuarioStore();
 
 const evaluaciones = ref([]);
-const loading = ref(false);
+const loadingAprobar = ref(false);
+const loadingRechazar = ref(false);
+const loading = computed(() => loadingAprobar.value || loadingRechazar.value);
 const comentario = ref('');
 const archivoEvaluacionRiesgos = ref(null);
 
 const proveedor = computed(() => aprobarPreRegistro.preRegistroAprobar?.data || null);
+
+const responsabilidadesRutTexto = computed(() => {
+    const raw = aprobarPreRegistro.preRegistroAprobar?.data?.ResponsabilidadesTributariasRUT;
+    const lista = parsearResponsabilidadesRUT(raw).map(descripcionResponsabilidadesRUT);
+    return lista.length ? lista.join(', ') : 'Sin dato';
+});
 const estadoProveedor = computed(() => proveedor.value?.estadoProveedor || '');
 const esPrerregistro = computed(() => estadoProveedor.value === 'Pre-registro');
 const esActualizacion = computed(() => estadoProveedor.value === 'Pendiente Actualización');
@@ -94,15 +104,17 @@ async function enviarDecision(tipo) {
             errorNotify('Debe ingresar un comentario con el motivo del rechazo');
             return;
         }
-        loading.value = true;
+        loadingRechazar.value = true;
         try {
             const url = `api/proveedor/rechazar/pre-registro/${encodeURIComponent(razonSocial)}`;
             const response = await apiClient.post(url, { comentario: comentarioTexto });
             exitoNotify(response.data?.msg || 'Registro rechazado');
+
+            await router.push('/dashboard');
         } catch (error) {
             errorNotify(error.response?.data?.msg || 'Error al rechazar el registro');
         } finally {
-            loading.value = false;
+            loadingRechazar.value = false;
         }
         return;
     }
@@ -124,7 +136,7 @@ async function enviarDecision(tipo) {
         return;
     }
 
-    loading.value = true;
+    loadingAprobar.value = true;
     try {
         const url = `api/proveedor/aprobar/pre-registro/${encodeURIComponent(razonSocial)}`;
         const formData = new FormData();
@@ -135,10 +147,12 @@ async function enviarDecision(tipo) {
             headers: { 'Content-Type': 'multipart/form-data' }
         });
         exitoNotify(response.data?.msg || 'Registro aprobado exitosamente');
+        
+        await router.push('/dashboard');
     } catch (error) {
         errorNotify(error.response?.data?.msg || 'Error al aprobar el registro');
     } finally {
-        loading.value = false;
+        loadingAprobar.value = false;
     }
 }
 
@@ -283,8 +297,12 @@ const descargarDocumento = async (nombre) => {
             <div class="">
                 <p class="text-subtitle1 text-primary q-mb-sm q-mt-none text-weight-bold">Información General</p>
                 <div class="row q-col-gutter-md q-mb-md">
-                    <div class="col-12 col-md-6">
+                    <div class="col-12 col-md-4">
                         <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.Pais" label="Pais"
+                            dense />
+                    </div>
+                    <div class="col-12 col-md-2">
+                        <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.CodigoPais" label="Código país"
                             dense />
                     </div>
                     <div class="col-12 col-md-6">
@@ -322,9 +340,21 @@ const descargarDocumento = async (nombre) => {
                             v-model="aprobarPreRegistro.preRegistroAprobar.data.DireccionNotificacion"
                             label="Dirección de Notificación" dense />
                     </div>
-                    <div class="col-12 col-md-6">
+                    <div class="col-12 col-md-4">
+                        <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.Departamento"
+                            label="Departamento" dense />
+                    </div>
+                    <div class="col-12 col-md-2">
+                        <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.CodigoDepartamento"
+                            label="Código depto." dense />
+                    </div>
+                    <div class="col-12 col-md-4">
                         <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.Ciudad"
                             label="Ciudad" dense />
+                    </div>
+                    <div class="col-12 col-md-2">
+                        <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.CodigoMunicipio"
+                            label="Código municipio" dense />
                     </div>
                     <div class="col-12 col-md-6">
                         <q-select filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.estadoProveedor"
@@ -427,8 +457,11 @@ const descargarDocumento = async (nombre) => {
 
             <p class="text-subtitle1 text-primary q-mb-sm text-weight-bold">Datos contables y tesorería</p>
             <div class="row q-col-gutter-md q-mb-md">
-                <div class="col-12 col-md-4">
+                <div class="col-12 col-md-3">
                     <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.Pais" label="País" dense />
+                </div>
+                <div class="col-12 col-md-1">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.CodigoPais" label="Cód. país" dense />
                 </div>
                 <div class="col-12 col-md-4">
                     <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.TipoDocumentoProveedor" label="Tipo de identificación" dense />
@@ -439,8 +472,17 @@ const descargarDocumento = async (nombre) => {
                 <div class="col-12 col-md-6">
                     <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.NombreComercial" label="Nombre comercial" dense />
                 </div>
-                <div class="col-12 col-md-6">
+                <div class="col-12 col-md-4">
                     <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.Departamento" label="Departamento" dense />
+                </div>
+                <div class="col-12 col-md-2">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.CodigoDepartamento" label="Cód. depto." dense />
+                </div>
+                <div class="col-12 col-md-4">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.Ciudad" label="Ciudad" dense />
+                </div>
+                <div class="col-12 col-md-2">
+                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.CodigoMunicipio" label="Cód. municipio" dense />
                 </div>
                 <div class="col-12 col-md-6">
                     <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.ActividadEconomicaCIIU" label="Actividad económica (CIIU)" dense />
@@ -481,7 +523,10 @@ const descargarDocumento = async (nombre) => {
                 <div class="col-12 col-md-6">
                     <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.BeneficiarioFinal" label="Beneficiario final" dense />
                 </div>
-                <div class="col-12 col-md-3">
+                <div class="col-12">
+                    <q-input filled readonly :model-value="responsabilidadesRutTexto" label="Responsabilidades tributarias del RUT" dense autogrow />
+                </div>
+                <!-- <div class="col-12 col-md-3">
                     <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.RetencionRenta" label="Retención de renta" dense />
                 </div>
                 <div class="col-12 col-md-3">
@@ -498,7 +543,7 @@ const descargarDocumento = async (nombre) => {
                 </div>
                 <div class="col-12 col-md-3">
                     <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.TarifaICA" label="Tarifa ICA (%)" dense />
-                </div>
+                </div> -->
                 <div class="col-12 col-md-6">
                     <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.TieneAccionistas5" label="Tiene accionistas/socios >= 5%" dense />
                 </div>
@@ -612,7 +657,7 @@ const descargarDocumento = async (nombre) => {
                     label="Aprobar"
                     color="positive"
                     icon="check_circle"
-                    :loading="loading"
+                    :loading="loadingAprobar"
                     :disable="!puedeConfirmarAprobacion"
                     @click="procesarAprobacion"
                 />
@@ -620,7 +665,7 @@ const descargarDocumento = async (nombre) => {
                     label="Rechazar"
                     color="negative"
                     icon="cancel"
-                    :loading="loading"
+                    :loading="loadingRechazar"
                     :disable="!puedeConfirmarRechazo"
                     @click="procesarRechazo"
                 />

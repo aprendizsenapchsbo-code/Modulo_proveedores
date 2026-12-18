@@ -14,6 +14,8 @@ import { construirUrlDocumento } from '../utils/urlDocumento.js';
 import { useProveedoresPaginados } from '../composables/useProveedorPaginado.js';
 import apiClient from '../services/axios.js';
 import { departamentosColombia, tiposDocumentoColombia, tiposDocumentoExterior, tiposCuentaBancaria } from '../data/catalogos.js';
+import { buscarDepartamentosPorNombre, buscarMunicipios, buscarPaisPorNombre, etiquetaConCodigo } from '../data/catalogoDaneDian.js';
+import { RESPONSABILIDADES_TRIBUTARIAS_RUT, parsearResponsabilidadesRUT, serializarResponsabilidadesRUT, descripcionResponsabilidadesRUT } from '../data/responsabilidadesTributariasRUT.js';
 import logo from '../assets/img/Logo_login.png';
 
 // 2. INSTANCIAS
@@ -125,6 +127,16 @@ const optionsTipo = [
 const optionsEstado = [
     'Invitación_enviada', 'Pre-registro', 'Registrado', 'Actualizado', 'Pendiente Actualización', 'Inactivo'
 ];
+
+const opcionesResponsabilidadesRUTEdit = ref(RESPONSABILIDADES_TRIBUTARIAS_RUT);
+function filtrarResponsabilidadesRUTEdit(val, update) {
+    update(() => {
+        const needle = (val || '').toLowerCase().trim();
+        opcionesResponsabilidadesRUTEdit.value = !needle
+            ? RESPONSABILIDADES_TRIBUTARIAS_RUT
+            : RESPONSABILIDADES_TRIBUTARIAS_RUT.filter(o => o.value.toLowerCase().includes(needle) || o.label.toLowerCase().includes(needle));
+    });
+}
 
 const optionsFiltroEstado = [
     'Pendientes de revisión',
@@ -379,6 +391,20 @@ const cronValido = computed(() => cronTokens.value.every(t => t.filled));
 const cronCompletos = computed(() => cronTokens.value.filter(t => t.filled).length);
 
 // 8. HELPERS PUROS (sin efectos)
+function paisConCodigo(nombre, codigoGuardado) {
+    const p = buscarPaisPorNombre(nombre);
+    return etiquetaConCodigo(nombre, codigoGuardado || p?.codigo);
+}
+function departamentoConCodigo(nombre, codigoGuardado) {
+    const d = buscarDepartamentosPorNombre(nombre);
+    return etiquetaConCodigo(nombre, codigoGuardado || d?.codigo);
+}
+function ciudadConCodigo(nombreCiudad, nombreDepartamento,  codigoGuardado) {
+    const d = buscarDepartamentosPorNombre(nombreDepartamento);
+    const m = buscarMunicipios(nombreCiudad, d?.codigo);
+    return etiquetaConCodigo(nombreCiudad, codigoGuardado || m?.codigoMunicipio);
+}
+
 const formatearRazonSocial = (texto = '') => {
     const limpio = String(texto || '').trim().replace(/\s+/g, ' ');
 
@@ -625,6 +651,7 @@ function abrirModalEditar(proveedor) {
         CuentaContablePorCobrar: base.CuentaContablePorCobrar || '',
         CuentaContablePorAnticipos: base.CuentaContablePorAnticipos || '',
         ActividadEconomicaCIIU: base.ActividadEconomicaCIIU || '',
+        ResponsabilidadesTributariasRUT: parsearResponsabilidadesRUT(base.ResponsabilidadesTributariasRUT),
         Tesoreria_NumeroCuentaBancaria: base.Tesoreria_NumeroCuentaBancaria || '',
         Tesoreria_TipoCuentaBancaria: base.Tesoreria_TipoCuentaBancaria || '',
         Tesoreria_NombreBanco: base.Tesoreria_NombreBanco || '',
@@ -866,6 +893,9 @@ async function editarProveedor() {
     }
 
     const { RazonSocial, Documentos, ...datosParaActualizar } = formDataEdit.value;
+    datosParaActualizar.ResponsabilidadesTributariasRUT = serializarResponsabilidadesRUT(
+        datosParaActualizar.ResponsabilidadesTributariasRUT
+    );
     
     /* Si hay archivos, usar FormData; si no, enviar JSON */
     if (nuevosDocumentosEdit.value && nuevosDocumentosEdit.value.length > 0) {
@@ -1329,7 +1359,7 @@ onUnmounted(() => {
                                 <q-separator />
 
                                 <!-- Hay notificaciones -->
-                                 <template v-if="notificaciones.length > 0">
+                                <template v-if="notificaciones.length > 0">
                                     <q-item
                                         v-for="prov in notificaciones"
                                         :key="prov.NIT || prov.RazonSocial"
@@ -1345,22 +1375,22 @@ onUnmounted(() => {
                                                 {{ prov.RazonSocial }}
                                             </q-item-label>
                                             <q-item-label caption>
-                                               NIT: {{ prov.NIT }}
+                                                NIT: {{ prov.NIT }}
                                             </q-item-label>
                                         </q-item-section>
                                         <q-item-section side>
                                             <q-badge color="warning" label="Nuevo" />
                                         </q-item-section>
                                     </q-item>
-                                 </template>
+                                </template>
 
-                                 <!-- Sin notificaciones -->
-                                  <q-item v-else>
-                                        <q-item-section class="text-grey-6 text-center q-pa-md">
-                                            <q-icon name="check_circle" size="32px" color="positive" class="q-mb-sm" />
-                                            No hay pre-registros pendientes
-                                        </q-item-section>
-                                  </q-item>
+                                <!-- Sin notificaciones -->
+                                <q-item v-else>
+                                    <q-item-section class="text-grey-6 text-center q-pa-md">
+                                        <q-icon name="check_circle" size="32px" color="positive" class="q-mb-sm" />
+                                        No hay pre-registros pendientes
+                                    </q-item-section>
+                                </q-item>
                             </q-list>
                         </q-menu>
                     </q-btn>
@@ -1448,7 +1478,7 @@ onUnmounted(() => {
                 </div>
 
                 <!-- FE-004: el reenvío es una función de admin; no se muestra
-                     a otros roles para que no disparen la carga de la lista. -->
+                    a otros roles para que no disparen la carga de la lista. -->
                 <ReenvioCorreo v-if="esAdmin" />
             </section>
 
@@ -1748,7 +1778,7 @@ onUnmounted(() => {
                                 <q-card-actions align="right">
                                     <q-btn type="submit" :loading="loadingInvitacion"
                                     :disable="loadingInvitacion"
-                                     class="bg-primary text-white" flat
+                                    class="bg-primary text-white" flat
                                         label="Confirmar envio" />
                                 </q-card-actions>
                             </q-card-section>
@@ -1797,7 +1827,13 @@ onUnmounted(() => {
                                     <q-input filled readonly v-model="formDataView.DireccionNotificacion" label="Dirección de Notificación" dense />
                                 </div>
                                 <div class="col-12 col-md-6">
-                                    <q-input filled readonly v-model="formDataView.Ciudad" label="Ciudad" dense />
+                                    <q-input 
+                                        filled 
+                                        readonly 
+                                        :model-value="ciudadConCodigo(formDataView.Ciudad, formDataView.Departamento, formDataView.CodigoMunicipio)"
+                                        label="Ciudad / Municipio" 
+                                        dense 
+                                    />
                                 </div>
                                 <div class="col-12 col-md-6">
                                     <q-select 
@@ -1887,7 +1923,13 @@ onUnmounted(() => {
                             <p class="text-subtitle1 text-primary q-mb-sm text-weight-bold">Datos contables y tesorería</p>
                             <div class="row q-col-gutter-md q-mb-md">
                                 <div class="col-12 col-md-4">
-                                    <q-input filled readonly v-model="formDataView.Pais" label="País" dense />
+                                    <q-input 
+                                        filled 
+                                        readonly 
+                                        :model-value="paisConCodigo(formDataView.Pais, formDataView.CodigoPais)" 
+                                        label="País" 
+                                        dense 
+                                    />
                                 </div>
                                 <div class="col-12 col-md-4">
                                     <q-input filled readonly v-model="formDataView.TipoDocumentoProveedor" label="Tipo de identificación" dense />
@@ -1899,7 +1941,13 @@ onUnmounted(() => {
                                     <q-input filled readonly v-model="formDataView.NombreComercial" label="Nombre comercial" dense />
                                 </div>
                                 <div class="col-12 col-md-6">
-                                    <q-input filled readonly v-model="formDataView.Departamento" label="Departamento" dense />
+                                    <q-input 
+                                        filled 
+                                        readonly 
+                                        :model-value="departamentoConCodigo(formDataView.Departamento, formDataView.CodigoDepartamento)" 
+                                        label="Departamento" 
+                                        dense 
+                                    />
                                 </div>
                                 <div class="col-12 col-md-6">
                                     <q-input filled readonly v-model="formDataView.ActividadEconomicaCIIU" label="Actividad económica (CIIU)" dense />
@@ -1937,10 +1985,20 @@ onUnmounted(() => {
                                 <div class="col-12 col-md-4">
                                     <q-input filled readonly v-model="formDataView.TipoEmpresa" label="Tipo de empresa (PJ)" dense />
                                 </div>
-                                <div class="col-12 col-md-8">
+                                <!-- <div class="col-12 col-md-8">
                                     <q-input filled readonly v-model="formDataView.BeneficiarioFinal" label="Beneficiario final" dense />
+                                </div> -->
+                                <div class="col-12 col-md-7">
+                                    <q-input
+                                        filled
+                                        readonly
+                                        :model-value="(parsearResponsabilidadesRUT(formDataView.ResponsabilidadesTributariasRUT).map(descripcionResponsabilidadesRUT).join(', ')) || 'Sin dato'"
+                                        label="Responsabilidades tributarias RUT"
+                                        dense
+                                        autogrow
+                                    />
                                 </div>
-                                <div class="col-12 col-md-3">
+                                <!-- <div class="col-12 col-md-3">
                                     <q-input filled readonly v-model="formDataView.RetencionRenta" label="Retención renta" dense />
                                 </div>
                                 <div class="col-12 col-md-3">
@@ -1957,7 +2015,7 @@ onUnmounted(() => {
                                 </div>
                                 <div class="col-12 col-md-3">
                                     <q-input filled readonly v-model="formDataView.TarifaICA" label="Tarifa ICA (%)" dense />
-                                </div>
+                                </div> -->
                                 <div class="col-12 col-md-6">
                                     <q-input filled readonly v-model="formDataView.TieneAccionistas5" label="Tiene accionistas/socios >= 5%" dense />
                                 </div>
@@ -1974,6 +2032,15 @@ onUnmounted(() => {
                                                 <div class="text-caption">Participación: {{ s.Participacion ?? 'Sin dato' }}% | Ciudad: {{ s.Ciudad || 'Sin dato' }}</div>
                                                 <div v-if="(s.BeneficiariosFinales || []).length" class="q-ml-sm q-mt-xs">
                                                     <div class="text-caption text-weight-medium">Beneficiarios finales: {{ s.BeneficiariosFinales.length }}</div>
+                                                    <div 
+                                                    v-for="(bf, bIdx) in (s.BeneficiariosFinales || [])"
+                                                    :key="`vbf-${i}-${bIdx}`"
+                                                    class="q-ml-sm q-mb-xs">
+                                                    <div class="text-caption">• <strong>{{ bf.NombrePersonaNatural || 'Sin dato' }}</strong></div>
+                                                    <div class="text-caption text-grey-8 q-ml-md">Identificación: {{ bf.TipoNumeroIdentificacion || 'Sin dato' }}</div>
+                                                    <div class="text-caption text-grey-8 q-ml-md">Participación: {{ bf.Participacion ?? 'Sin dato' }}% | Estructura: {{ bf.EstructuraTitularidadControl || 'Sin dato' }}</div>
+                                                    <div class="text-caption text-grey-8 q-ml-md">Dirección: {{ bf.Direccion || 'Sin dato' }} | Ciudad/País: {{ bf.CiudadPais || 'Sin dato' }}</div>
+                                                </div>
                                                 </div>
                                                 <q-separator class="q-mt-sm" v-if="i < (formDataView.AccionistasSocios || []).length - 1" />
                                             </div>
@@ -2108,7 +2175,7 @@ onUnmounted(() => {
                                 </div>
 
                                 <div class="q-mb-md">
-                                    <q-input filled v-model="formDataEdit.Ciudad" label="Ciudad" />
+                                    <q-input filled v-model="formDataEdit.Ciudad" label="Ciudad" :hint="'Código municipio: ' + (formDataEdit.CodigoMunicipio || buscarMunicipios(formDataEdit.Ciudad, buscarDepartamentosPorNombre(formDataEdit.Departamento)?.codigo)?.codigoMunicipio || 'sin código')" />
                                 </div>
 
                                 <div class="q-mb-md">
@@ -2179,7 +2246,7 @@ onUnmounted(() => {
                                 <p class="text-h5 text-secondary q-pt-md q-pb-md">Datos contables y tesorería</p>
 
                                 <div class="q-mb-md">
-                                    <q-input filled v-model="formDataEdit.Pais" label="País" />
+                                    <q-input filled v-model="formDataEdit.Pais" label="País" :hint="'Código país: ' + (formDataEdit.CodigoPais || buscarPaisPorNombre(formDataEdit.Pais)?.codigo || 'sin código')" />
                                 </div>
 
                                 <div class="q-mb-md">
@@ -2218,6 +2285,7 @@ onUnmounted(() => {
                                         fill-input
                                         hide-selected
                                         input-debounce="0"
+                                        :hint="'Código departamento: ' + (formDataEdit.CodigoDepartamento || buscarDepartamentosPorNombre(formDataEdit.Departamento)?.codigo || 'sin código')"
                                     />
                                 </div>
 
@@ -2236,13 +2304,33 @@ onUnmounted(() => {
                                     />
                                 </div>
 
-                                <div class="q-mb-md">
+                                <!-- <div class="q-mb-md">
                                     <q-input filled v-model="formDataEdit.BeneficiarioFinal" label="Beneficiario final" />
-                                </div>
+                                </div> -->
 
                                 <p class="text-subtitle2 text-secondary q-pt-sm q-pb-sm">Información tributaria</p>
 
                                 <div class="q-mb-md">
+                                    <q-select
+                                        filled
+                                        v-model="formDataEdit.ResponsabilidadesTributariasRUT"
+                                        :options="opcionesResponsabilidadesRUTEdit"
+                                        label="Responsabilidades tributarias del RUT"
+                                        multiple
+                                        use-chips
+                                        use-input
+                                        input-debounce="0"
+                                        emit-value
+                                        map-options
+                                        option-value="value"
+                                        option-label="label"
+                                        @filter="filtrarResponsabilidadesRUTEdit"
+                                        clearable
+                                        hint="Seleccione una o varias responsabilidades (código o descripción)"
+                                    />
+                                </div>
+
+                                <!-- <div class="q-mb-md">
                                     <q-select filled v-model="formDataEdit.RetencionRenta" :options="['Sí','No']" label="Retención de renta" emit-value map-options />
                                 </div>
                                 <div v-if="formDataEdit.RetencionRenta === 'Sí'" class="q-mb-md">
@@ -2261,7 +2349,7 @@ onUnmounted(() => {
                                 </div>
                                 <div v-if="formDataEdit.RetencionICA === 'Sí'" class="q-mb-md">
                                     <q-input filled v-model="formDataEdit.TarifaICA" type="number" step="0.01" min="0" max="100" label="Tarifa retención de ICA (%)" />
-                                </div>
+                                </div> -->
 
                                 <div v-if="formDataEdit.TipoContribuyente === 'Persona Jurídica'" class="q-mb-md">
                                     <q-select filled v-model="formDataEdit.TieneAccionistas5" :options="['Sí','No']" label="Tiene accionistas/socios >= 5%" emit-value map-options />

@@ -8,6 +8,9 @@ import { exitoNotify, errorNotify } from '../composables/Notify.js';
 import apiClient from '../services/axios.js';
 import { esNombrePdfUnico } from '../utils/archivoPdf.js';
 import { departamentosColombia, tiposDocumentoColombia, tiposDocumentoExterior, tiposCuentaBancaria, normalizarDepartamento, tiposEmpresa, opcionesSiNo, tiposPersonaSocio } from '../data/catalogos.js';
+import { paises, departamentos, municipiosPorDepartamento, buscarPaisPorNombre, buscarDepartamentosPorNombre, buscarMunicipios } from '../data/catalogoDaneDian.js';
+import { sanitizarTextoGeneral, sanitizarDireccion, sanitizarNumero, sanitizarCorreo } from '../utils/sanitizarCampos.js';
+import { RESPONSABILIDADES_TRIBUTARIAS_RUT, parsearResponsabilidadesRUT, serializarResponsabilidadesRUT } from '../data/responsabilidadesTributariasRUT.js';
 import logo from '../assets/img/Logo_login.png'
 
 // 2. INSTANCIAS (ruta, router, stores)
@@ -31,6 +34,12 @@ const razonSocial = ref('');
 const direccionNotificacion = ref('');
 const telefono = ref('');
 const ciudad = ref('');
+const paisSeleccionado = ref(null);
+const departamentoSeleccionado = ref(null);
+const municipioSeleccionado = ref(null);
+const codigoPais = ref('');
+const codigoDepartamento = ref('');
+const codigoMunicipio = ref('');
 
 // Representante legal
 const nombreRepresentante = ref('');
@@ -81,6 +90,8 @@ const retencionIVA = ref('');
 const tarifaIVA = ref(null);
 const retencionICA = ref('');
 const tarifaICA = ref(null);
+const responsabilidadesTributariasRUT = ref([]);
+const opcionesResponsabilidadesRUT = ref(RESPONSABILIDADES_TRIBUTARIAS_RUT);
 const tieneAccionistas5 = ref('');
 const accionistasSocios = ref([]);
 
@@ -182,6 +193,96 @@ const esColombia = computed(
 const esExterior = computed(
     () => !!pais.value.trim() && !esColombia.value
 );
+
+const opcionesDepartamentos = computed(() => 
+    departamentos.map((d) => ({ label: d.nombreMostrar, value: d.codigo, raw: d }))
+);
+
+const opcionesMunicipios = computed(() => {
+    const codigoDepto = departamentoSeleccionado.value?.raw?.codigo || departamentoSeleccionado.value?.value || '';
+    if (!codigoDepto) return [];
+    return municipiosPorDepartamento(codigoDepto)
+        .map((m) => ({ label: m.nombreMostrar, value: m.codigoMunicipio, raw: m }));
+});
+
+const opcionesPaises = computed(() =>
+    paises.map((p) => ({ label: p.nombreMostrar, value: p.codigo, raw: p }))
+);
+
+const opcionesPaisesFiltradas = ref([]);
+const opcionesDepartamentosFiltradas = ref([]);
+const opcionesMunicipiosFiltradas = ref([]);
+
+function filtrarPaises(val, update) {
+    update(() => {
+        const needle = String(val || '').toLocaleLowerCase('es-CO').trim();
+        opcionesPaisesFiltradas.value = !needle
+            ? opcionesPaises.value
+            : opcionesPaises.value.filter((o) => o.label.toLocaleLowerCase('es-CO').includes(needle));
+    });
+}
+
+function filtrarDepartamentos(val, update) {
+    update(() => {
+        const needle = String(val || '').toLocaleLowerCase('es-CO').trim();
+        opcionesDepartamentosFiltradas.value = !needle
+        ? opcionesDepartamentos.value
+        : opcionesDepartamentos.value.filter((o) => o.label.toLocaleLowerCase('es-CO').includes(needle));
+    });
+}
+
+function filtrarMunicipios(val, update) {
+    update(() => {
+        const needle = String(val || '').toLocaleLowerCase('es-CO').trim();
+        opcionesMunicipiosFiltradas.value = !needle
+        ? opcionesMunicipios.value
+        : opcionesMunicipios.value.filter((o) => o.label.toLocaleLowerCase('es-CO').includes(needle));
+    });
+}
+
+function onPaisChange(op) {
+    const seleccionado = op?.raw ? op.raw : (op ? (paises.find((p) => p.codigo === op?.value || p.codigo === op) || null) : null);
+    paisSeleccionado.value = op || null;
+    pais.value = seleccionado?.nombreGuardar || '';
+    codigoPais.value = seleccionado?.codigo || '';
+
+    const esCol = pais.value.trim().toLowerCase() === 'colombia';
+    if (!esCol) {
+        departamento.value = '';
+        departamentoSeleccionado.value = null;
+        codigoDepartamento.value = '';
+        municipioSeleccionado.value = null;
+        ciudad.value = '';
+        codigoMunicipio.value = '';
+    }
+}
+
+function onDepartamentoChange(op) {
+    const seleccionado = op?.raw ? op.raw : (op ? (departamentos.find((d) => d.codigo === op?.value || d.codigo === op) || null) : null);
+    departamentoSeleccionado.value = op || null;
+    departamento.value = seleccionado?.nombreGuardar || '';
+    codigoDepartamento.value = seleccionado?.codigo || '';
+    municipioSeleccionado.value = null;
+    ciudad.value = '';
+    codigoMunicipio.value = '';
+}
+
+function onMunicipioChange(op) {
+    const codigoDepto = departamentoSeleccionado.value?.codigo || departamentoSeleccionado.value?.raw?.codigo || '';
+    const seleccionado = op?.raw ? op.raw : (op ? (municipiosPorDepartamento(codigoDepto).find((m) => m.codigoMunicipio === op?.value || m.codigoMunicipio === op) || null) : null);
+    municipioSeleccionado.value = op || null;
+    ciudad.value = seleccionado?.nombreGuardar || '';
+    codigoMunicipio.value = seleccionado?.codigoMunicipio || '';
+}
+
+function filtrarResponsabilidadesRUT(val, update) {
+    update(() => {
+        const needle = (val || '').toLowerCase().trim();
+        opcionesResponsabilidadesRUT.value = !needle
+            ? RESPONSABILIDADES_TRIBUTARIAS_RUT
+            : RESPONSABILIDADES_TRIBUTARIAS_RUT.filter(o => o.value.toLowerCase().includes(needle) || o.label.toLowerCase().includes(needle));
+    });
+}
 
 const tipoDocumentoProveedorOptions = computed(() => esColombia.value ? tiposDocumentoColombia : tiposDocumentoExterior);
 const requiereDV = computed(() => esColombia.value && tipoDocumentoProveedor.value === 'NIT');
@@ -893,11 +994,13 @@ async function subirArchivos(urls, archivosPorIndice) {
 // 13. PRECARGA Y DOCUMENTOS OBLIGATORIOS
 function precargarDatos(data) {
     pais.value = data.Pais || '';
+    codigoPais.value = data.CodigoPais || '';
     nit.value = data.NIT || '';
     razonSocial.value = data.RazonSocial || '';
     direccionNotificacion.value = data.DireccionNotificacion || '';
     telefono.value = data.Telefono || '';
     ciudad.value = data.Ciudad || '';
+    codigoMunicipio.value = data.CodigoMunicipio || '';
     nombreRepresentante.value = data.NombreRepresentante || '';
     tipoDocumentoRepresentante.value = data.TipoDocumentoRepresentante || '';
     numeroIdentificacion.value = data.NumeroIdentificacion || '';
@@ -936,6 +1039,7 @@ function precargarDatos(data) {
     dv.value = (esColombia.value && tipoDocumentoProveedor.value === 'NIT') ? (data.DV || '') : '';
     nombreComercial.value = data.NombreComercial || '';
     departamento.value = normalizarDepartamento(data.Departamento);
+    codigoDepartamento.value = data.CodigoDepartamento || '';
     personaContactoContable.value = data.PersonaContactoContable || '';
     personaContactoContableTelefono.value = data.PersonaContactoContableTelefono || '';
     personaContactoContableCorreo.value = data.PersonaContactoContableCorreo || '';
@@ -943,6 +1047,7 @@ function precargarDatos(data) {
     cuentaContablePorCobrar.value = data.CuentaContablePorCobrar || '';
     cuentaContablePorAnticipos.value = data.CuentaContablePorAnticipos || '';
     actividadEconomicaCIIU.value = data.ActividadEconomicaCIIU || '';
+    responsabilidadesTributariasRUT.value = parsearResponsabilidadesRUT(data.ResponsabilidadesTributariasRUT);
     numeroCuentaBancaria.value = data.Tesoreria_NumeroCuentaBancaria || '';
     tipoCuentaBancaria.value = data.Tesoreria_TipoCuentaBancaria || '';
     nombreBanco.value = data.Tesoreria_NombreBanco || '';
@@ -964,6 +1069,22 @@ function precargarDatos(data) {
     // Asegurar limpieza según tipo cargado
     limpiarDatosPorTipoContribuyente(tipoContribuyente.value);
     beneficiarioFinal.value = data.BeneficiarioFinal ?? beneficiarioFinal.value ?? '';
+
+    // Reconstruir selects DANE (modo actualización / registros con nombre guardado)
+    const paisRaw = buscarPaisPorNombre(pais.value) || null;
+    paisSeleccionado.value = paisRaw ? { label: paisRaw.nombreMostrar, value: paisRaw.codigo, raw: paisRaw } : null;
+
+    const depRaw = buscarDepartamentosPorNombre(departamento.value) || null;
+    departamentoSeleccionado.value = depRaw ? { label: depRaw.nombreMostrar, value: depRaw.codigo, raw: depRaw } : null;
+
+    const codDepto = depRaw?.codigo || codigoDepartamento.value || '';
+    const municipioRaw = buscarMunicipios(ciudad.value, codDepto) || null;
+    municipioSeleccionado.value = municipioRaw ? { label: municipioRaw.nombreMostrar, value: municipioRaw.codigoMunicipio, raw: municipioRaw } : null;
+
+    // Compatibilidad con registros viejos (sin códigos guardados)
+    if (!codigoPais.value) codigoPais.value = paisRaw?.codigo || '';
+    if (!codigoDepartamento.value) codigoDepartamento.value = depRaw?.codigo || '';
+    if (!codigoMunicipio.value) codigoMunicipio.value = municipioRaw?.codigoMunicipio || '';
 }
 
 function obtenerDocumentosObligatorios() {
@@ -982,7 +1103,7 @@ const limpiarOtroSiCambia = (nuevoValor) => {
     if (nuevoValor !== 'Otro') {
         otroTipoProveedor.value = '';
     }
-};
+}
 
 // 15. ACCION PRINCIPAL - Guardar registro
 async function crearRegistro() {
@@ -1062,13 +1183,15 @@ async function crearRegistro() {
     }
 
     let urlsCarga = [];
-    try {
-        const resp = await solicitarUrlsCarga(token, archivosInfo, razonSocial.value.trim());
-        urlsCarga = resp.urls;  
-    } catch (error) {
-        errorNotify(error.response?.data?.msg || 'Error al preparar la carga de documentos');
-        loading.value = false;
-        return;
+    if (archivosInfo.length > 0) {
+        try {
+            const resp = await solicitarUrlsCarga(token, archivosInfo, razonSocial.value.trim());
+            urlsCarga = resp.urls;  
+        } catch (error) {
+            errorNotify(error.response?.data?.msg || 'Error al preparar la carga de documentos');
+            loading.value = false;
+            return;
+        }
     }
 
     let archivosSubidos = [];
@@ -1107,14 +1230,77 @@ async function crearRegistro() {
     })
     : [];
 
+    // Sanitizar antes de enviar (conserva ñ/Ñ; no toca archivos/tokens/URLs)
+    razonSocial.value = sanitizarTextoGeneral(razonSocial.value);
+    nombreComercial.value = sanitizarTextoGeneral(nombreComercial.value);
+    direccionNotificacion.value = sanitizarDireccion(direccionNotificacion.value);
+    ciudad.value = sanitizarTextoGeneral(ciudad.value);
+    departamento.value = sanitizarTextoGeneral(departamento.value);
+    pais.value = sanitizarTextoGeneral(pais.value);
+
+    nit.value = sanitizarNumero(nit.value);
+    dv.value = sanitizarNumero(dv.value);
+    telefono.value = sanitizarNumero(telefono.value);
+    numeroCuentaBancaria.value = sanitizarNumero(numeroCuentaBancaria.value);
+    codigoPais.value = sanitizarNumero(codigoPais.value);
+    codigoDepartamento.value = sanitizarNumero(codigoDepartamento.value);
+    codigoMunicipio.value = sanitizarNumero(codigoMunicipio.value);
+
+    nombreRepresentante.value = sanitizarTextoGeneral(nombreRepresentante.value);
+    tipoDocumentoRepresentante.value = sanitizarTextoGeneral(tipoDocumentoRepresentante.value);
+    numeroIdentificacion.value = sanitizarTextoGeneral(numeroIdentificacion.value);
+    telefonoRepresentante.value = sanitizarNumero(telefonoRepresentante.value);
+    correoElectronicoRepresentante.value = sanitizarCorreo(correoElectronicoRepresentante.value);
+
+    nombreRepresentanteComercial.value = sanitizarTextoGeneral(nombreRepresentanteComercial.value);
+    cargoRepresentanteComercial.value = sanitizarTextoGeneral(cargoRepresentanteComercial.value);
+    telefonoRepresentanteComercial.value = sanitizarNumero(telefonoRepresentanteComercial.value);
+    correoElectronicoRepresentanteComercial.value = sanitizarCorreo(correoElectronicoRepresentanteComercial.value);
+
+    nombresApellidosResponsable.value = sanitizarTextoGeneral(nombresApellidosResponsable.value);
+    cargoResponsableFacturacion.value = sanitizarTextoGeneral(cargoResponsableFacturacion.value);
+    correoElectronicoResponsable.value = sanitizarCorreo(correoElectronicoResponsable.value);
+
+    personaContactoContable.value = sanitizarTextoGeneral(personaContactoContable.value);
+    personaContactoContableTelefono.value = sanitizarNumero(personaContactoContableTelefono.value);
+    personaContactoContableCorreo.value = sanitizarCorreo(personaContactoContableCorreo.value);
+
+    nombreBanco.value = sanitizarTextoGeneral(nombreBanco.value);
+    actividadEconomicaCIIU.value = sanitizarTextoGeneral(actividadEconomicaCIIU.value);
+    codigoSwift.value = sanitizarTextoGeneral(codigoSwift.value);
+    codigoABA.value = sanitizarNumero(codigoABA.value);
+    tipoProveedor.value = sanitizarTextoGeneral(tipoProveedor.value);
+    otroTipoProveedor.value = sanitizarTextoGeneral(otroTipoProveedor.value);
+    tipoEmpresa.value = sanitizarTextoGeneral(tipoEmpresa.value);
+    beneficiarioFinal.value = sanitizarTextoGeneral(beneficiarioFinal.value);
+
+    accionistasSocios.value = (accionistasSocios.value || []).map((s) => ({
+        ...s,
+        RazonSocialNombre: sanitizarTextoGeneral(s.RazonSocialNombre),
+        TipoPersonaSocio: sanitizarTextoGeneral(s.TipoPersonaSocio),
+        TipoNumeroIdentificacion: sanitizarTextoGeneral(s.TipoNumeroIdentificacion),
+        Direccion: sanitizarDireccion(s.Direccion),
+        Ciudad: sanitizarTextoGeneral(s.Ciudad),
+        BeneficiariosFinales: (s.BeneficiariosFinales || []).map((b) => ({
+            ...b,
+            NombrePersonaNatural: sanitizarTextoGeneral(b.NombrePersonaNatural),
+            TipoNumeroIdentificacion: sanitizarTextoGeneral(b.TipoNumeroIdentificacion),
+            EstructuraTitularidadControl: sanitizarTextoGeneral(b.EstructuraTitularidadControl),
+            Direccion: sanitizarDireccion(b.Direccion),
+            CiudadPais: sanitizarTextoGeneral(b.CiudadPais),
+        }))
+    }));
+
     const bodyFinalSharePoint = {
         Pais: pais.value.trim(),
+        CodigoPais: codigoPais.value.trim(),
         NIT: nit.value.trim(),
         DV: dv.value,
         RazonSocial: razonSocial.value.trim(),
         DireccionNotificacion: direccionNotificacion.value.trim(),
         Telefono: telefono.value.trim(),
         Ciudad: ciudad.value.trim(),
+        CodigoMunicipio: (esColombia.value ? codigoMunicipio.value : '').trim(),
         NombreRepresentante: nombreRepresentante.value.trim(),
         TipoDocumentoRepresentante: tipoDocumentoRepresentante.value.trim(),
         NumeroIdentificacion: numeroIdentificacion.value.trim(),
@@ -1136,12 +1322,13 @@ async function crearRegistro() {
         TipoDocumentoProveedor: tipoDocumentoProveedor.value,
         NombreComercial: nombreComercial.value.trim(),
         Departamento: esColombia.value ? departamento.value : '',
-
+        CodigoDepartamento: (esColombia.value ? codigoDepartamento.value : '').trim(),
         PersonaContactoContable: personaContactoContable.value.trim(),
         PersonaContactoContableTelefono: personaContactoContableTelefono.value.trim(),
         PersonaContactoContableCorreo: personaContactoContableCorreo.value.trim(),
         
         ActividadEconomicaCIIU: actividadEconomicaCIIU.value.trim(),
+        ResponsabilidadesTributariasRUT: serializarResponsabilidadesRUT(responsabilidadesTributariasRUT.value),
 
         Tesoreria_NumeroCuentaBancaria: numeroCuentaBancaria.value.trim(),
         Tesoreria_TipoCuentaBancaria: esColombia.value ? tipoCuentaBancaria.value : null,
@@ -1154,14 +1341,14 @@ async function crearRegistro() {
             : null,
         
             TipoEmpresa: esPersonaJuridica.value ? tipoEmpresa.value : null,
-            BeneficiarioFinal: beneficiarioFinalNormalizado,
+            /* BeneficiarioFinal: beneficiarioFinalNormalizado,
             RetencionRenta: retencionRenta.value || null,
             TarifaRenta: retencionRenta.value === 'Sí' ? aNumeroONull(tarifaRenta.value) : null,
             ResponsableIVA: responsableIVA.value || null,
             RetencionIVA: retencionIVA.value || null,
             TarifaIVA: retencionIVA.value === 'Sí' ? aNumeroONull(tarifaIVA.value) : null,
             RetencionICA: retencionICA.value || null,
-            TarifaICA: retencionICA.value === 'Sí' ? aNumeroONull(tarifaICA.value) : null,
+            TarifaICA: retencionICA.value === 'Sí' ? aNumeroONull(tarifaICA.value) : null, */
             TieneAccionistas5: esPersonaJuridica.value ? (tieneAccionistas5.value || null) : null,
             AccionistasSocios: esPersonaJuridica.value ? accionistasPayload : []
         };
@@ -1251,7 +1438,7 @@ async function crearRegistro() {
             ); */
 
             if (response.data?.success) {
-                exitoNotify('Datos actualizados exitosamente');
+                exitoNotify('Datos enviados. Quedan pendientes de revisión por el oficial de cumplimiento.');
                 router.push('/registro-exitoso');
             } else {
                 errorNotify(response.data?.msg || 'No se pudieron actualizar los datos. Intenta de nuevo.');
@@ -1373,15 +1560,38 @@ watch(tipoContribuyente, (nuevoValor, anteriorValor) => {
 });
 
 watch(pais, (nuevoPais) => {
+    if (cargando.value) return; // evita limpiar datos mientras se precarga en modo actualización
+
     const colombia = (nuevoPais || '').trim().toLowerCase() === 'colombia';
 
-    if (!colombia) {
+    if (colombia) {
+        tipoDocumentoProveedor.value = 'NIT';
+        nit.value = '';
         dv.value = '';
-        tipoCuentaBancaria.value = '';
         departamento.value = '';
+        departamentoSeleccionado.value = null;
+        codigoDepartamento.value = '';
+        municipioSeleccionado.value = null;
+        codigoMunicipio.value = ''
     } else {
-        codigoSwift.value = '';
-        codigoABA.value = '';
+        tipoDocumentoProveedor.value = '';
+        departamento.value = '';
+        departamentoSeleccionado.value = null;
+        codigoDepartamento.value = '';
+        municipioSeleccionado.value = null;
+        codigoMunicipio.value = ''
+        tipoCuentaBancaria.value = null;
+    }
+
+    if (nuevoPais && tipoContribuyente.value) {
+        const tiposRequeridos = obtenerTiposDocumentosRequeridos(tipoContribuyente.value, nuevoPais);
+        documentosAdjuntos.value = tiposRequeridos.map(tipo => ({
+            tipo,
+            nombreOriginal: '',
+            archivo: null,
+            url: null,
+            nombreGuardado: null
+        }));
     }
 
     const opciones = tipoDocumentoProveedorOptions.value;
@@ -1410,6 +1620,14 @@ watch(pais, (nuevoPais) => {
             };
         });
     }
+});
+
+// Cuando se cambie el departamento, limpiar municipio
+watch(() => departamentoSeleccionado.value?.raw?.codigo || departamentoSeleccionado.value?.value || '', (nuevoCodigo, viejoCodigo) => {
+    if (nuevoCodigo === viejoCodigo) return;
+    municipioSeleccionado.value = null;
+    ciudad.value = '';
+    codigoMunicipio.value = '';
 });
 
 watch(tipoDocumentoProveedor, () => {
@@ -1554,10 +1772,24 @@ onMounted(async () => {
                 <!-- PASO 1: EMPRESA-->
                 <q-step :name="1" title="Empresa" icon="business" :done="paso > 1">
                     <q-form ref="refFormEmpresa" @submit.prevent="siguiente">
-                        <div class="row q-col-gutter-md">
-                            <div class="col-12 col-md-6">
-                                <q-input filled v-model="pais" label="País *"
-                                :rules="requerido('El país es obligatorio')" lazy-rules />
+                        <div class="row q-col-gutter-md q-mb-md">
+                            <div class="col-12 col-md-4">
+                                <q-select
+                                    filled
+                                    v-model="paisSeleccionado"
+                                    :options="opcionesPaisesFiltradas"
+                                    @filter="filtrarPaises"
+                                    option-label="label"
+                                    label="País *"
+                                    use-input
+                                    fill-input
+                                    hide-selected
+                                    input-debounce="0"
+                                    clearable
+                                    @update:model-value="onPaisChange"
+                                    :rules="requerido('el país es obligatorio')"
+                                    lazy-rules
+                                />
                             </div>
 
                             <div class="col-12 col-md-6">
@@ -1585,7 +1817,7 @@ onMounted(async () => {
                             <!-- <div class="col-12 col-md-6">
                                 <q-input
                                     filled
-                                    v-model="beneficiarioFinal"
+                                    v-model="beneficiarioFinal" @blur="beneficiarioFinal = sanitizarTextoGeneral(beneficiarioFinal)"
                                     label="Nombre del Beneficiario Final *"
                                     placeholder="Ingrese el nombre del beneficiario final o escriba N/A si no aplica"
                                     hint="Si no aplica, escriba N/A"
@@ -1602,7 +1834,7 @@ onMounted(async () => {
                             </div>
 
                             <div class="col-12 col-md-4">
-                                <q-input filled v-model="nit"
+                                <q-input filled v-model="nit" @blur="nit = sanitizarNumero(nit)"
                                 :label="configIdentificacion.label"
                                 :placeholder="configIdentificacion.placeholder"
                                 :rules="configIdentificacion.rules" lazy-rules />
@@ -1616,32 +1848,74 @@ onMounted(async () => {
                             </div>
 
                             <div class="col-12">
-                                <q-input filled v-model="razonSocial" label="Razón social *"
+                                <q-input filled v-model="razonSocial" @blur="razonSocial = sanitizarTextoGeneral(razonSocial)" label="Razón social *"
                                 :rules="requerido('La razón social es obligatoria')" lazy-rules />
                             </div>
 
                             <div class="col-12 col-md-6">
-                                <q-input filled v-model="nombreComercial" label="Nombre comercial (opcional)"/>
+                                <q-input filled v-model="nombreComercial" @blur="nombreComercial = sanitizarTextoGeneral(nombreComercial)" label="Nombre comercial (opcional)"/>
                             </div>
 
                             <div class="col-12 col-md-6">
-                                <q-input filled v-model="direccionNotificacion" label="Dirección de notificación *"
+                                <q-input filled v-model="direccionNotificacion" @blur="direccionNotificacion = sanitizarDireccion(direccionNotificacion)" label="Dirección de notificación *"
                                 :rules="requerido('La dirección es obligatoria')" lazy-rules />
                             </div>
 
-                            <div v-if="esColombia" class="col-12 col-md-6">
-                                <q-select filled v-model="departamento" 
-                                :options="departamentosColombia" label="Departamento *" use-input fill-input hide-selected input-debounce="0"
-                                :rules="requerido('Seleccione el departamento')" lazy-rules />
+                            <template  v-if="esColombia">
+                                <div class="col-12 col-md-4">
+                                    <q-select 
+                                        filled 
+                                        v-model="departamentoSeleccionado"
+                                        :options="opcionesDepartamentosFiltradas"
+                                        @filter="filtrarDepartamentos"
+                                        option-label="label"
+                                        label="Departamento *" 
+                                        use-input 
+                                        fill-input 
+                                        hide-selected 
+                                        input-debounce="0"
+                                        clearable
+                                        @update:model-value="onDepartamentoChange"
+                                        :rules="requerido('Seleccione el departamento')" 
+                                        lazy-rules 
+                                    />
+                                </div>
+
+                                <div class="col-12 col-md-4">
+                                    <q-select
+                                        filled
+                                        v-model="municipioSeleccionado"
+                                        :options="opcionesMunicipiosFiltradas"
+                                        @filter="filtrarMunicipios"
+                                        option-label="label"
+                                        label="Ciudad / Municipio"
+                                        use-input
+                                        fill-input
+                                        hide-selected
+                                        input-debounce="0"
+                                        clearable
+                                        :disable="!departamentoSeleccionado"
+                                        @update:model-value="onMunicipioChange"
+                                        :rules="requerido('La ciudad es obligatoria')"
+                                        lazy-rules
+                                    />
+                                </div>
+                            </template>
+
+                            <!-- Si es exterior, ciudad libre (sin código) -->
+                            <div class="col-12 col-md-4" v-else>
+                                <q-input
+                                    filled
+                                    v-model="ciudad"
+                                    label="Ciudad *"
+                                    :rules="requerido('La ciudad es obligatoria')"
+                                    lazy-rules
+                                    @update:model-value="codigoMunicipio = ''"
+                                />
                             </div>
 
                             <div class="col-12 col-md-6">
-                                <q-input filled v-model="ciudad" label="Ciudad *"
-                                :rules="requerido('la ciudad es obligatoria')" lazy-rules />
-                            </div>
-
-                            <div class="col-12 col-md-6">
-                                <q-input filled v-model="telefono" label="Teléfono *"
+                                <q-input filled v-model="telefono" @blur="telefono = sanitizarNumero(telefono)" label="Teléfono *"
                                 :rules="requerido('El teléfono es obligatorio')" lazy-rules />
                             </div>
 
@@ -1658,64 +1932,64 @@ onMounted(async () => {
                         <!-- REPRESENTANTE LEGAL -->
                         <p class="text-h5 text-secondary q-pt-md q-pb-md">Representante Legal</p>
                         <div style="display: flex; flex-wrap: wrap; gap: 20px;">
-                            <q-input style="width: 48%;" filled v-model="nombreRepresentante"
+                            <q-input style="width: 48%;" filled v-model="nombreRepresentante" @blur="nombreRepresentante = sanitizarTextoGeneral(nombreRepresentante)"
                                 label="Nombre del Representante Legal" :rules="requerido('El nombre del representante es obligatorio')" lazy-rules />
         
                             <q-select style="width: 48%;" filled v-model="tipoDocumentoRepresentante"
                                 :options="tipoDocumentoOptions" label="Tipo de Documento del Representante Legal" emit-value
                                 map-options :rules="requerido('Seleccione el tipo de documento')" lazy-rules />
         
-                            <q-input style="width: 48%;" filled v-model="numeroIdentificacion"
+                            <q-input style="width: 48%;" filled v-model="numeroIdentificacion" @blur="numeroIdentificacion = sanitizarTextoGeneral(numeroIdentificacion)"
                                 label="Número de Identificación del Representante Legal" :rules="requerido('El número de identificación es obligatorio')" lazy-rules />
         
-                            <q-input style="width: 48%;" filled v-model="telefonoRepresentante"
+                            <q-input style="width: 48%;" filled v-model="telefonoRepresentante" @blur="telefonoRepresentante = sanitizarNumero(telefonoRepresentante)"
                                 label="Teléfono del Representante Legal" :rules="requerido('El teléfono es obligatorio')" lazy-rules />
         
-                            <q-input style="width: 48%;" filled v-model="correoElectronicoRepresentante"
+                            <q-input style="width: 48%;" filled v-model="correoElectronicoRepresentante" @blur="correoElectronicoRepresentante = sanitizarCorreo(correoElectronicoRepresentante)"
                                 label="Correo Electrónico del Representante Legal" type="email" :rules="emailRequerido" lazy-rules />
                         </div>
         
                         <!-- REPRESENTANTE COMERCIAL -->
                         <p class="text-h5 text-secondary q-pt-md q-pb-md">Información del Representante Comercial</p>
                         <div style="display: flex; flex-wrap: wrap; gap: 20px;">
-                            <q-input style="width: 48%;" filled v-model="nombreRepresentanteComercial"
+                            <q-input style="width: 48%;" filled v-model="nombreRepresentanteComercial" @blur="nombreRepresentanteComercial = sanitizarTextoGeneral(nombreRepresentanteComercial)"
                                 label="Nombre del Representante Comercial" :rules="requerido('El nombre del representante comercial es obligatorio')" lazy-rules />
         
-                            <q-input style="width: 48%;" filled v-model="cargoRepresentanteComercial"
+                            <q-input style="width: 48%;" filled v-model="cargoRepresentanteComercial" @blur="cargoRepresentanteComercial = sanitizarTextoGeneral(cargoRepresentanteComercial)"
                                 label="Cargo del Representante Comercial" :rules="requerido('El cargo es obligatorio')" lazy-rules />
         
-                            <q-input style="width: 48%;" filled v-model="telefonoRepresentanteComercial"
+                            <q-input style="width: 48%;" filled v-model="telefonoRepresentanteComercial" @blur="telefonoRepresentanteComercial = sanitizarNumero(telefonoRepresentanteComercial)"
                                 label="Teléfono del Representante Comercial" :rules="requerido('El teléfono es obligatorio')" lazy-rules />
         
-                            <q-input style="width: 48%;" filled v-model="correoElectronicoRepresentanteComercial"
+                            <q-input style="width: 48%;" filled v-model="correoElectronicoRepresentanteComercial" @blur="correoElectronicoRepresentanteComercial = sanitizarCorreo(correoElectronicoRepresentanteComercial)"
                                 label="Correo Electrónico del Representante Comercial" type="email" :rules="emailRequerido" lazy-rules />
                         </div>
         
                         <!-- RESPONSABLE DE FACTURACION -->
                         <p class="text-h5 text-secondary q-pt-md q-pb-md">Responsable de Facturación</p>
                         <div style="display: flex; flex-wrap: wrap; gap: 20px;">
-                            <q-input style="width: 48%;" filled v-model="nombresApellidosResponsable"
+                            <q-input style="width: 48%;" filled v-model="nombresApellidosResponsable" @blur="nombresApellidosResponsable = sanitizarTextoGeneral(nombresApellidosResponsable)"
                                 label="Nombres y Apellidos del Responsable de Facturación" :rules="requerido('Los nombres y apellidos son obligatorios')" lazy-rules />
         
-                            <q-input style="width: 48%;" filled v-model="cargoResponsableFacturacion"
+                            <q-input style="width: 48%;" filled v-model="cargoResponsableFacturacion" @blur="cargoResponsableFacturacion = sanitizarTextoGeneral(cargoResponsableFacturacion)"
                                 label="Cargo del Responsable de Facturación" :rules="requerido('El cargo es obligatorio')" lazy-rules />
         
-                            <q-input style="width: 100%;" filled v-model="correoElectronicoResponsable"
+                            <q-input style="width: 100%;" filled v-model="correoElectronicoResponsable" @blur="correoElectronicoResponsable = sanitizarCorreo(correoElectronicoResponsable)"
                                 label="Correo Electrónico del Responsable de Facturación" type="email" :rules="emailRequerido" lazy-rules />
                         </div>
 
                         <!-- INFORMACIÓN DE LA PERSONA CONTABLE -->
                         <p class="text-h5 text-secondary q-pt-md q-pb-md">Información de la persona contable</p>
                         <div style="display: flex; flex-wrap: wrap; gap: 20px;">
-                            <q-input style="width: 48%;" filled v-model="personaContactoContable"
+                            <q-input style="width: 48%;" filled v-model="personaContactoContable" @blur="personaContactoContable = sanitizarTextoGeneral(personaContactoContable)"
                                 label="Nombre completo *"
                                 :rules="requerido('El nombre de la persona contable es obligatorio')" lazy-rules />
 
-                            <q-input style="width: 48%;" filled v-model="personaContactoContableTelefono"
+                            <q-input style="width: 48%;" filled v-model="personaContactoContableTelefono" @blur="personaContactoContableTelefono = sanitizarNumero(personaContactoContableTelefono)"
                                 label="Número de teléfono *"
                                 :rules="requerido('El teléfono de la persona contable es obligatorio')" lazy-rules />
 
-                            <q-input style="width: 100%;" filled v-model="personaContactoContableCorreo"
+                            <q-input style="width: 100%;" filled v-model="personaContactoContableCorreo" @blur="personaContactoContableCorreo = sanitizarCorreo(personaContactoContableCorreo)"
                                 label="Correo electrónico *" type="email"
                                 :rules="emailRequerido" lazy-rules />
                         </div>
@@ -1735,13 +2009,13 @@ onMounted(async () => {
                             </div>
 
                             <div v-if="tipoProveedor === 'Otro'" class="col-12">
-                                <q-input filled v-model="otroTipoProveedor" 
+                                <q-input filled v-model="otroTipoProveedor" @blur="otroTipoProveedor = sanitizarTextoGeneral(otroTipoProveedor)" 
                                 label="Especifique el tipo de proveedor *"
                                 :rules="requerido('Este campo es obligatorio')" lazy-rules />
                             </div>
 
                             <div class="col-12 col-md-6">
-                                <q-input filled v-model="actividadEconomicaCIIU"
+                                <q-input filled v-model="actividadEconomicaCIIU" @blur="actividadEconomicaCIIU = sanitizarTextoGeneral(actividadEconomicaCIIU)"
                                 label="Código (CIIU) *"
                                 maxlength="4"
                                 :rules="reglasCIIU" lazy-rules />
@@ -1755,7 +2029,26 @@ onMounted(async () => {
                 <q-step :name="4" title="Información Tributaria" icon="receipt_long" :done="paso > 4">
                     <q-form ref="refFormTributaria" @submit.prevent="siguiente">
                         <div class="row q-col-gutter-md">
-                            <div class="col-12 col-md-6">
+                            <div class="col-12">
+                                <q-select
+                                    filled
+                                    v-model="responsabilidadesTributariasRUT"
+                                    :options="opcionesResponsabilidadesRUT"
+                                    label="Responsabilidades tributarias del RUT"
+                                    multiple
+                                    use-chips
+                                    use-input
+                                    input-debounce="0"
+                                    emit-value
+                                    map-options
+                                    option-value="value"
+                                    option-label="label"
+                                    @filter="filtrarResponsabilidadesRUT"
+                                    clearable
+                                    hint="Seleccione una o varias responsabilidades (código o descripción)"
+                                />
+                            </div>
+                            <!-- <div class="col-12 col-md-6">
                                 <q-select
                                     filled
                                     v-model="retencionRenta"
@@ -1844,7 +2137,7 @@ onMounted(async () => {
                                     :rules="reglaTarifaCondicional(retencionICA, 'retención de ICA')"
                                     lazy-rules
                                 />
-                            </div>
+                            </div> -->
                         </div>
                     </q-form>
                 </q-step>
@@ -1884,7 +2177,7 @@ onMounted(async () => {
 
                         <div class="row q-col-gutter-md">
                             <div class="col-12 col-md-6">
-                                <q-input filled v-model="numeroCuentaBancaria"
+                                <q-input filled v-model="numeroCuentaBancaria" @blur="numeroCuentaBancaria = sanitizarNumero(numeroCuentaBancaria)"
                                 label="Número de cuenta bancaria *"
                                 :rules="reglasCuentasBancaria" lazy-rules/>
                             </div>
@@ -1897,18 +2190,18 @@ onMounted(async () => {
                             </div>
 
                             <div class="col-12 col-md-6">
-                                <q-input filled v-model="nombreBanco"
+                                <q-input filled v-model="nombreBanco" @blur="nombreBanco = sanitizarTextoGeneral(nombreBanco)"
                                 label="Nombre del banco *"
                                 :rules="requerido('El banco es obligatorio')" lazy-rules/>
                             </div>
 
                             <div v-if="esExterior" class="col-12 col-md-6">
-                                <q-input filled v-model="codigoSwift" label="Código SWIFT / BIC *"
+                                <q-input filled v-model="codigoSwift" @blur="codigoSwift = sanitizarTextoGeneral(codigoSwift)" label="Código SWIFT / BIC *"
                                 :rules="reglasSwift" lazy-rules/>
                             </div>
 
                             <div v-if="esExterior" class="col-12 col-md-6">
-                                <q-input filled v-model="codigoABA" label="Código ABA (opcional)"
+                                <q-input filled v-model="codigoABA" @blur="codigoABA = sanitizarNumero(codigoABA)" label="Código ABA (opcional)"
                                 :rules="reglasABA" lazy-rules/>
                             </div>
                         </div>
