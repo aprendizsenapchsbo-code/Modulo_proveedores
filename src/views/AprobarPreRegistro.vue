@@ -453,6 +453,82 @@ const descargarDocumento = async (nombre) => {
                 </div>
             </div>
 
+            <template v-if="aprobarPreRegistro.preRegistroAprobar.data.TipoContribuyente === 'Persona Jurídica'">
+                <q-separator class="q-my-md" />
+
+                <p class="text-subtitle1 text-primary q-mb-sm text-weight-bold">Socios / Accionistas y Beneficiarios Finales</p>
+                <div class="row q-col-gutter-md q-mb-md">
+                    <div class="col-12 col-md-6">
+                        <q-input
+                            filled
+                            readonly
+                            v-model="aprobarPreRegistro.preRegistroAprobar.data.TieneAccionistas5"
+                            label="Tiene accionistas/socios >= 5%"
+                            dense
+                        />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <q-input
+                            filled
+                            readonly
+                            :model-value="(aprobarPreRegistro.preRegistroAprobar.data.AccionistasSocios || []).length"
+                            label="Cantidad de socios registrados"
+                            dense
+                        />
+                    </div>
+
+                    <div class="col-12" v-if="!(aprobarPreRegistro.preRegistroAprobar.data.AccionistasSocios || []).length">
+                        <q-banner rounded dense class="bg-grey-2 text-grey-8">
+                            No hay socios/accionistas registrados.
+                        </q-banner>
+                    </div>
+
+                    <div class="col-12" v-else>
+                        <q-card flat bordered class="q-pa-sm bg-grey-1">
+                            <div
+                                v-for="(s, i) in (aprobarPreRegistro.preRegistroAprobar.data.AccionistasSocios || [])"
+                                :key="`ap-s-${i}`"
+                                class="q-mb-md"
+                            >
+                                <div class="text-caption text-weight-bold">Socio {{ i + 1 }}</div>
+                                <div class="text-caption">Nombre/Razón Social: {{ s.RazonSocialNombre || 'Sin dato' }}</div>
+                                <div class="text-caption">Tipo Persona: {{ s.TipoPersonaSocio || 'Sin dato' }} | Identificación: {{ s.TipoNumeroIdentificacion || 'Sin dato' }}</div>
+                                <div class="text-caption">Participación: {{ s.Participacion ?? 'Sin dato' }}% | Ciudad: {{ s.Ciudad || 'Sin dato' }}</div>
+
+                                <div class="q-ml-sm q-mt-xs">
+                                    <div class="text-caption text-weight-medium">Beneficiarios finales</div>
+                                    <div 
+                                        v-if="!(s.BeneficiariosFinales || []).length"
+                                        class="text-caption text-grey-7 q-ml-md"
+                                    >
+                                        Sin beneficiarios finales registrados.
+                                    </div>
+                                    <div
+                                        v-for="(bf, bIdx) in (s.BeneficiariosFinales || [])"
+                                        :key="`ap-bf-${i}-${bIdx}`"
+                                        class="q-ml-md q-mb-xs"
+                                    >
+                                        <div class="text-caption">
+                                            • <strong>{{ bf.NombrePersonaNatural || 'Sin dato' }}</strong>
+                                        </div>
+                                        <div 
+                                            class="text-caption text-grey-8 q-ml-md">Identificación: {{ bf.TipoNumeroIdentificacion || 'Sin dato' }}
+                                        </div>
+                                        <div 
+                                            class="text-caption text-grey-8 q-ml-md">Participación: {{ bf.Participacion ?? 'Sin dato' }}% | Estructura: {{ bf.EstructuraTitularidadControl || 'Sin dato' }}
+                                        </div>
+                                        <div 
+                                            class="text-caption text-grey-8 q-ml-md">Dirección: {{ bf.Direccion || 'Sin dato' }} | Ciudad/País: {{ bf.CiudadPais || 'Sin dato' }}
+                                        </div>
+                                    </div>
+                                </div>
+                                <q-separator class="q-mt-sm" v-if="i < (aprobarPreRegistro.preRegistroAprobar.data.AccionistasSocios || []).length - 1" />
+                            </div>
+                        </q-card>
+                    </div>
+                </div>
+            </template>
+
             <q-separator class="q-my-md" />
 
             <p class="text-subtitle1 text-primary q-mb-sm text-weight-bold">Datos contables y tesorería</p>
@@ -520,9 +596,9 @@ const descargarDocumento = async (nombre) => {
                 <div class="col-12 col-md-6">
                     <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.TipoEmpresa" label="Tipo de empresa" dense />
                 </div>
-                <div class="col-12 col-md-6">
+                <!-- <div class="col-12 col-md-6">
                     <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.BeneficiarioFinal" label="Beneficiario final" dense />
-                </div>
+                </div> -->
                 <div class="col-12">
                     <q-input filled readonly :model-value="responsabilidadesRutTexto" label="Responsabilidades tributarias del RUT" dense autogrow />
                 </div>
@@ -544,26 +620,6 @@ const descargarDocumento = async (nombre) => {
                 <div class="col-12 col-md-3">
                     <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.TarifaICA" label="Tarifa ICA (%)" dense />
                 </div> -->
-                <div class="col-12 col-md-6">
-                    <q-input filled readonly v-model="aprobarPreRegistro.preRegistroAprobar.data.TieneAccionistas5" label="Tiene accionistas/socios >= 5%" dense />
-                </div>
-                <div class="col-12 col-md-6">
-                    <q-input filled readonly :model-value="(aprobarPreRegistro.preRegistroAprobar.data.AccionistasSocios || []).length" label="Cantidad de socios registrados" dense />
-                </div>
-                <div class="col-12" v-if="(aprobarPreRegistro.preRegistroAprobar.data.AccionistasSocios || []).length">
-                    <q-expansion-item dense expand-separator icon="groups" label="Ver detalle de accionistas/socios">
-                        <q-card flat bordered class="q-pa-sm bg-grey-1">
-                            <div v-for="(s, i) in (aprobarPreRegistro.preRegistroAprobar.data.AccionistasSocios || [])" :key="`ap-s-${i}`" class="q-mb-sm">
-                                <div class="text-caption"><strong>Socio {{ i + 1 }}:</strong> {{ s.RazonSocialNombre || '—' }} | {{ s.TipoPersonaSocio || '—' }} | {{ s.TipoNumeroIdentificacion || '—' }}</div>
-                                <div class="text-caption">Participación: {{ s.Participacion ?? '—' }}% | {{ s.Ciudad || '' }}</div>
-                                <div v-if="(s.BeneficiariosFinales || []).length" class="text-caption q-ml-sm text-grey-8">
-                                    Beneficiarios finales: {{ (s.BeneficiariosFinales || []).map(b => b.NombrePersonaNatural).filter(Boolean).join(', ') || '—' }}
-                                </div>
-                                <q-separator class="q-mt-sm" v-if="i < (aprobarPreRegistro.preRegistroAprobar.data.AccionistasSocios || []).length - 1" />
-                            </div>
-                        </q-card>
-                    </q-expansion-item>
-                </div>
             </div>
 
             <q-separator class="q-my-md" />

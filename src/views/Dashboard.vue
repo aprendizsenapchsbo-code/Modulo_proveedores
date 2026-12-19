@@ -1917,6 +1917,56 @@ onUnmounted(() => {
                                 </div>
                             </div>
 
+                            <template v-if="formDataView.TipoContribuyente === 'Persona Jurídica'">
+                                <q-separator class="q-my-md" />
+
+                                <p class="text-subtitle2 text-primary q-mb-sm text-weight-bold">Socios / Accionistas y Beneficiarios Finales</p>
+                                <div class="row q-col-gutter-md q-mb-md">
+                                    <div class="col-12 col-md-6">
+                                        <q-input filled readonly v-model="formDataView.TieneAccionistas5" label="Tiene accionistas/socios >= 5%" dense />
+                                    </div>
+                                    <div class="col-12 col-md-6">
+                                        <q-input filled readonly :model-value="(formDataView.AccionistasSocios || []).length" label="Cantidad de socios registrados" dense />
+                                    </div>
+
+                                    <div class="col-12" v-if="!(formDataView.AccionistasSocios || []).length">
+                                        <q-banner rounded dense class="bg-grey-2 text-grey-8">
+                                            No hay socios/accionistas registrados.
+                                        </q-banner>
+                                    </div>
+
+                                    <div class="col-12" v-else>
+                                        <q-card flat bordered class="q-pa-sm bg-grey-1">
+                                            <div v-for="(s, i) in (formDataView.AccionistasSocios || [])" :key="`vs-${i}`" class="q-mb-sm">
+                                                <div class="text-caption text-weight-bold">Socio {{ i + 1 }}</div>
+                                                <div class="text-caption">Nombre/Razón social: {{ s.RazonSocialNombre || 'Sin dato' }}</div>
+                                                <div class="text-caption">Tipo persona: {{ s.TipoPersonaSocio || 'Sin dato' }} | Identificación: {{ s.TipoNumeroIdentificacion || 'Sin dato' }}</div>
+                                                <div class="text-caption">Participación: {{ s.Participacion ?? 'Sin dato' }}% | Ciudad: {{ s.Ciudad || 'Sin dato' }}</div>
+
+                                                <div class="q-ml-sm q-mt-xs">
+                                                    <div class="text-caption text-weight-medium">Beneficiarios finales</div>
+                                                    <div v-if="!(s.BeneficiariosFinales || []).length" class="text-caption text-grey-7 q-ml-md">
+                                                        Sin beneficiarios finales registrados.
+                                                    </div>
+                                                    <div
+                                                        v-for="(bf, bIdx) in (s.BeneficiariosFinales || [])"
+                                                        :key="`vbf-${i}-${bIdx}`"
+                                                        class="q-ml-sm q-mb-xs"
+                                                    >
+                                                        <div class="text-caption">• <strong>{{ bf.NombrePersonaNatural || 'Sin dato' }}</strong></div>
+                                                        <div class="text-caption text-grey-8 q-ml-md">Identificación: {{ bf.TipoNumeroIdentificacion || 'Sin dato' }}</div>
+                                                        <div class="text-caption text-grey-8 q-ml-md">Participación: {{ bf.Participacion ?? 'Sin dato' }}% | Estructura: {{ bf.EstructuraTitularidadControl || 'Sin dato' }}</div>
+                                                        <div class="text-caption text-grey-8 q-ml-md">Dirección: {{ bf.Direccion || 'Sin dato' }} | Ciudad/País: {{ bf.CiudadPais || 'Sin dato' }}</div>
+                                                    </div>
+                                                </div>
+
+                                                <q-separator class="q-mt-sm" v-if="i < (formDataView.AccionistasSocios || []).length - 1" />
+                                            </div>
+                                        </q-card>
+                                    </div>
+                                </div>
+                            </template>
+
                             <q-separator class="q-my-md" />
 
                             <!-- SECCIÓN 5: DATOS CONTABLES Y TESORERÍA -->
@@ -2016,37 +2066,6 @@ onUnmounted(() => {
                                 <div class="col-12 col-md-3">
                                     <q-input filled readonly v-model="formDataView.TarifaICA" label="Tarifa ICA (%)" dense />
                                 </div> -->
-                                <div class="col-12 col-md-6">
-                                    <q-input filled readonly v-model="formDataView.TieneAccionistas5" label="Tiene accionistas/socios >= 5%" dense />
-                                </div>
-                                <div class="col-12 col-md-6">
-                                    <q-input filled readonly :model-value="(formDataView.AccionistasSocios || []).length" label="Cantidad de socios registrados" dense />
-                                </div>
-                                <div class="col-12" v-if="(formDataView.AccionistasSocios || []).length">
-                                    <q-expansion-item dense expand-separator icon="groups" label="Ver detalle de accionistas/socios">
-                                        <q-card flat bordered class="q-pa-sm bg-grey-1">
-                                            <div v-for="(s, i) in (formDataView.AccionistasSocios || [])" :key="`vs-${i}`" class="q-mb-sm">
-                                                <div class="text-caption text-weight-bold">Socio {{ i + 1 }}</div>
-                                                <div class="text-caption">Nombre/Razón social: {{ s.RazonSocialNombre || 'Sin dato' }}</div>
-                                                <div class="text-caption">Tipo persona: {{ s.TipoPersonaSocio || 'Sin dato' }} | Identificación: {{ s.TipoNumeroIdentificacion || 'Sin dato' }}</div>
-                                                <div class="text-caption">Participación: {{ s.Participacion ?? 'Sin dato' }}% | Ciudad: {{ s.Ciudad || 'Sin dato' }}</div>
-                                                <div v-if="(s.BeneficiariosFinales || []).length" class="q-ml-sm q-mt-xs">
-                                                    <div class="text-caption text-weight-medium">Beneficiarios finales: {{ s.BeneficiariosFinales.length }}</div>
-                                                    <div 
-                                                    v-for="(bf, bIdx) in (s.BeneficiariosFinales || [])"
-                                                    :key="`vbf-${i}-${bIdx}`"
-                                                    class="q-ml-sm q-mb-xs">
-                                                    <div class="text-caption">• <strong>{{ bf.NombrePersonaNatural || 'Sin dato' }}</strong></div>
-                                                    <div class="text-caption text-grey-8 q-ml-md">Identificación: {{ bf.TipoNumeroIdentificacion || 'Sin dato' }}</div>
-                                                    <div class="text-caption text-grey-8 q-ml-md">Participación: {{ bf.Participacion ?? 'Sin dato' }}% | Estructura: {{ bf.EstructuraTitularidadControl || 'Sin dato' }}</div>
-                                                    <div class="text-caption text-grey-8 q-ml-md">Dirección: {{ bf.Direccion || 'Sin dato' }} | Ciudad/País: {{ bf.CiudadPais || 'Sin dato' }}</div>
-                                                </div>
-                                                </div>
-                                                <q-separator class="q-mt-sm" v-if="i < (formDataView.AccionistasSocios || []).length - 1" />
-                                            </div>
-                                        </q-card>
-                                    </q-expansion-item>
-                                </div>
                             </div>
 
                             <q-separator class="q-my-md" />
@@ -2243,6 +2262,122 @@ onUnmounted(() => {
                                     <q-input filled v-model="formDataEdit.PersonaContactoContableCorreo" label="Correo electrónico *" type="email" />
                                 </div>
 
+                                <template v-if="formDataEdit.TipoContribuyente === 'Persona Jurídica'">
+                                    <q-separator class="q-my-sm" />
+                                    <p class="text-subtitle2 text-secondary q-pt-sm q-pb-sm">Socios / Accionistas y Beneficiarios Finales</p>
+
+                                    <div class="q-mb-md">
+                                        <q-select filled v-model="formDataEdit.TieneAccionistas5" :options="['Sí','No']" label="Tiene accionistas/socios >= 5%" emit-value map-options />
+                                    </div>
+
+                                    <div v-if="formDataEdit.TieneAccionistas5 === 'Sí'" class="q-mb-md">
+                                        <q-card flat bordered class="q-pa-md bg-grey-1">
+                                            <div class="row items-center justify-between q-mb-md">
+                                                <p class="text-subtitle2 text-primary text-weight-bold q-mb-none">Accionistas / socios (participación ≥ 5%)</p>
+                                                <q-btn color="secondary" outline dense icon="person_add" label="Agregar socio" @click="agregarSocioEdit" />
+                                            </div>
+
+                                            <q-card
+                                                v-for="(socio, idx) in (formDataEdit.AccionistasSocios || [])"
+                                                :key="`edit-socio-${idx}`"
+                                                flat
+                                                bordered
+                                                class="q-mb-md bg-white"
+                                            >
+                                                <q-card-section class="row items-center justify-between bg-grey-2">
+                                                    <div class="text-subtitle2 text-weight-bold">Socio {{ idx + 1 }}</div>
+                                                    <q-btn flat dense color="negative" icon="delete" label="Eliminar" @click="eliminarSocioEdit(idx)" />
+                                                </q-card-section>
+                                                <q-separator />
+                                                <q-card-section>
+                                                    <div class="row q-col-gutter-md">
+                                                        <div class="col-12 col-md-6">
+                                                            <q-input filled dense v-model="socio.RazonSocialNombre" label="Razón social o nombre *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                        </div>
+                                                        <div class="col-12 col-md-6">
+                                                            <q-select
+                                                                filled dense
+                                                                v-model="socio.TipoPersonaSocio"
+                                                                :options="tiposPersonaSocioEdit"
+                                                                label="Tipo de persona del socio *"
+                                                                emit-value map-options
+                                                                :rules="[val => !!val || 'Seleccione el tipo de persona']"
+                                                                @update:model-value="() => onCambioTipoPersonaSocioEdit(socio)"
+                                                            />
+                                                        </div>
+                                                        <div class="col-12 col-md-6">
+                                                            <q-input filled dense v-model="socio.TipoNumeroIdentificacion" label="Tipo y número de identificación *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                        </div>
+                                                        <div class="col-12 col-md-6">
+                                                            <q-input filled dense v-model="socio.FechaExpedicion" type="date" label="Fecha de expedición *" :rules="[val => !!val || 'Campo obligatorio']" />
+                                                        </div>
+                                                        <div class="col-12 col-md-4">
+                                                            <q-input filled dense v-model.number="socio.Participacion" type="number" step="0.01" min="5" max="100" label="Participación (%) *" :rules="[val => (val !== null && val !== '' && !isNaN(Number(val))) || 'Campo obligatorio', val => Number(val) >= 5 || 'Debe ser >= 5%', val => Number(val) <= 100 || 'Debe ser <= 100%']" />
+                                                        </div>
+                                                        <div class="col-12 col-md-8">
+                                                            <q-input filled dense v-model="socio.Direccion" label="Dirección *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                        </div>
+                                                        <div class="col-12 col-md-6">
+                                                            <q-input filled dense v-model="socio.Ciudad" label="Ciudad *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                        </div>
+                                                    </div>
+
+                                                    <div v-if="esSocioPersonaJuridicaEdit(socio)" class="q-mt-md">
+                                                        <div class="row items-center justify-between q-mb-sm">
+                                                            <p class="text-subtitle2 text-primary text-weight-bold q-mb-none">Beneficiarios finales del socio {{ idx + 1 }}</p>
+                                                            <q-btn color="secondary" outline dense icon="person_add" label="Agregar beneficiario final" @click="agregarBeneficiarioFinalEdit(socio)" />
+                                                        </div>
+
+                                                        <q-card
+                                                            v-for="(bf, bIdx) in (socio.BeneficiariosFinales || [])"
+                                                            :key="`edit-bf-${idx}-${bIdx}`"
+                                                            flat bordered class="q-mb-sm bg-grey-1"
+                                                        >
+                                                            <q-card-section class="row items-center justify-between q-py-sm">
+                                                                <div class="text-caption text-weight-bold">Beneficiario final {{ bIdx + 1 }}</div>
+                                                                <q-btn flat dense color="negative" icon="delete" @click="eliminarBeneficiarioFinalEdit(socio, bIdx)" />
+                                                            </q-card-section>
+                                                            <q-separator />
+                                                            <q-card-section>
+                                                                <div class="row q-col-gutter-md">
+                                                                    <div class="col-12 col-md-6">
+                                                                        <q-input filled dense v-model="bf.NombrePersonaNatural" label="Nombre persona natural *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                                    </div>
+                                                                    <div class="col-12 col-md-6">
+                                                                        <q-input filled dense v-model="bf.TipoNumeroIdentificacion" label="Tipo y número de identificación *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                                    </div>
+                                                                    <div class="col-12 col-md-6">
+                                                                        <q-input filled dense v-model="bf.EstructuraTitularidadControl" label="Estructura de titularidad y control *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                                    </div>
+                                                                    <div class="col-12 col-md-6">
+                                                                        <q-input filled dense v-model.number="bf.Participacion" type="number" step="0.01" min="0" max="100" label="Participación (%) *" :rules="[val => (val !== null && val !== '' && !isNaN(Number(val))) || 'Campo obligatorio', val => Number(val) >= 0 || 'Debe ser >= 0%', val => Number(val) <= 100 || 'Debe ser <= 100%']" />
+                                                                    </div>
+                                                                    <div class="col-12 col-md-6">
+                                                                        <q-input filled dense v-model="bf.Direccion" label="Dirección *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                                    </div>
+                                                                    <div class="col-12 col-md-6">
+                                                                        <q-input filled dense v-model="bf.CiudadPais" label="Ciudad / País *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
+                                                                    </div>
+                                                                </div>
+                                                            </q-card-section>
+                                                        </q-card>
+                                                    </div>
+                                                </q-card-section>
+                                            </q-card>
+
+                                            <p v-if="!formDataEdit.AccionistasSocios?.length" class="text-caption text-grey-7 q-mb-none">
+                                                No hay socios registrados. Agrega al menos uno si la respuesta es "Sí".
+                                            </p>
+                                        </q-card>
+                                    </div>
+
+                                    <div v-else class="q-mb-md">
+                                        <q-banner rounded dense class="bg-grey-2 text-grey-8">
+                                            No se registran socios/accionistas con participación mayor o igual al 5%.
+                                        </q-banner>
+                                    </div>
+                                </template>
+
                                 <p class="text-h5 text-secondary q-pt-md q-pb-md">Datos contables y tesorería</p>
 
                                 <div class="q-mb-md">
@@ -2350,111 +2485,6 @@ onUnmounted(() => {
                                 <div v-if="formDataEdit.RetencionICA === 'Sí'" class="q-mb-md">
                                     <q-input filled v-model="formDataEdit.TarifaICA" type="number" step="0.01" min="0" max="100" label="Tarifa retención de ICA (%)" />
                                 </div> -->
-
-                                <div v-if="formDataEdit.TipoContribuyente === 'Persona Jurídica'" class="q-mb-md">
-                                    <q-select filled v-model="formDataEdit.TieneAccionistas5" :options="['Sí','No']" label="Tiene accionistas/socios >= 5%" emit-value map-options />
-                                </div>
-
-                                <div v-if="formDataEdit.TipoContribuyente === 'Persona Jurídica' && formDataEdit.TieneAccionistas5 === 'Sí'" class="q-mb-md">
-                                    <q-card flat bordered class="q-pa-md bg-grey-1">
-                                        <div class="row items-center justify-between q-mb-md">
-                                            <p class="text-subtitle2 text-primary text-weight-bold q-mb-none">Accionistas / socios (participación ≥ 5%)</p>
-                                            <q-btn color="secondary" outline dense icon="person_add" label="Agregar socio" @click="agregarSocioEdit" />
-                                        </div>
-
-                                        <q-card
-                                            v-for="(socio, idx) in (formDataEdit.AccionistasSocios || [])"
-                                            :key="`edit-socio-${idx}`"
-                                            flat
-                                            bordered
-                                            class="q-mb-md bg-white"
-                                        >
-                                            <q-card-section class="row items-center justify-between bg-grey-2">
-                                                <div class="text-subtitle2 text-weight-bold">Socio {{ idx + 1 }}</div>
-                                                <q-btn flat dense color="negative" icon="delete" label="Eliminar" @click="eliminarSocioEdit(idx)" />
-                                            </q-card-section>
-                                            <q-separator />
-                                            <q-card-section>
-                                                <div class="row q-col-gutter-md">
-                                                    <div class="col-12 col-md-6">
-                                                        <q-input filled dense v-model="socio.RazonSocialNombre" label="Razón social o nombre *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
-                                                    </div>
-                                                    <div class="col-12 col-md-6">
-                                                        <q-select
-                                                            filled dense
-                                                            v-model="socio.TipoPersonaSocio"
-                                                            :options="tiposPersonaSocioEdit"
-                                                            label="Tipo de persona del socio *"
-                                                            emit-value map-options
-                                                            :rules="[val => !!val || 'Seleccione el tipo de persona']"
-                                                            @update:model-value="() => onCambioTipoPersonaSocioEdit(socio)"
-                                                        />
-                                                    </div>
-                                                    <div class="col-12 col-md-6">
-                                                        <q-input filled dense v-model="socio.TipoNumeroIdentificacion" label="Tipo y número de identificación *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
-                                                    </div>
-                                                    <div class="col-12 col-md-6">
-                                                        <q-input filled dense v-model="socio.FechaExpedicion" type="date" label="Fecha de expedición *" :rules="[val => !!val || 'Campo obligatorio']" />
-                                                    </div>
-                                                    <div class="col-12 col-md-4">
-                                                        <q-input filled dense v-model.number="socio.Participacion" type="number" step="0.01" min="5" max="100" label="Participación (%) *" :rules="[val => (val !== null && val !== '' && !isNaN(Number(val))) || 'Campo obligatorio', val => Number(val) >= 5 || 'Debe ser >= 5%', val => Number(val) <= 100 || 'Debe ser <= 100%']" />
-                                                    </div>
-                                                    <div class="col-12 col-md-8">
-                                                        <q-input filled dense v-model="socio.Direccion" label="Dirección *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
-                                                    </div>
-                                                    <div class="col-12 col-md-6">
-                                                        <q-input filled dense v-model="socio.Ciudad" label="Ciudad *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
-                                                    </div>
-                                                </div>
-
-                                                <div v-if="esSocioPersonaJuridicaEdit(socio)" class="q-mt-md">
-                                                    <div class="row items-center justify-between q-mb-sm">
-                                                        <p class="text-subtitle2 text-primary text-weight-bold q-mb-none">Beneficiarios finales del socio {{ idx + 1 }}</p>
-                                                        <q-btn color="secondary" outline dense icon="person_add" label="Agregar beneficiario final" @click="agregarBeneficiarioFinalEdit(socio)" />
-                                                    </div>
-
-                                                    <q-card
-                                                        v-for="(bf, bIdx) in (socio.BeneficiariosFinales || [])"
-                                                        :key="`edit-bf-${idx}-${bIdx}`"
-                                                        flat bordered class="q-mb-sm bg-grey-1"
-                                                    >
-                                                        <q-card-section class="row items-center justify-between q-py-sm">
-                                                            <div class="text-caption text-weight-bold">Beneficiario final {{ bIdx + 1 }}</div>
-                                                            <q-btn flat dense color="negative" icon="delete" @click="eliminarBeneficiarioFinalEdit(socio, bIdx)" />
-                                                        </q-card-section>
-                                                        <q-separator />
-                                                        <q-card-section>
-                                                            <div class="row q-col-gutter-md">
-                                                                <div class="col-12 col-md-6">
-                                                                    <q-input filled dense v-model="bf.NombrePersonaNatural" label="Nombre persona natural *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
-                                                                </div>
-                                                                <div class="col-12 col-md-6">
-                                                                    <q-input filled dense v-model="bf.TipoNumeroIdentificacion" label="Tipo y número de identificación *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
-                                                                </div>
-                                                                <div class="col-12 col-md-6">
-                                                                    <q-input filled dense v-model="bf.EstructuraTitularidadControl" label="Estructura de titularidad y control *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
-                                                                </div>
-                                                                <div class="col-12 col-md-6">
-                                                                    <q-input filled dense v-model.number="bf.Participacion" type="number" step="0.01" min="0" max="100" label="Participación (%) *" :rules="[val => (val !== null && val !== '' && !isNaN(Number(val))) || 'Campo obligatorio', val => Number(val) >= 0 || 'Debe ser >= 0%', val => Number(val) <= 100 || 'Debe ser <= 100%']" />
-                                                                </div>
-                                                                <div class="col-12 col-md-6">
-                                                                    <q-input filled dense v-model="bf.Direccion" label="Dirección *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
-                                                                </div>
-                                                                <div class="col-12 col-md-6">
-                                                                    <q-input filled dense v-model="bf.CiudadPais" label="Ciudad / País *" :rules="[val => !!String(val || '').trim() || 'Campo obligatorio']" />
-                                                                </div>
-                                                            </div>
-                                                        </q-card-section>
-                                                    </q-card>
-                                                </div>
-                                            </q-card-section>
-                                        </q-card>
-
-                                        <p v-if="!formDataEdit.AccionistasSocios?.length" class="text-caption text-grey-7 q-mb-none">
-                                            No hay socios registrados. Agrega al menos uno si la respuesta es "Sí".
-                                        </p>
-                                    </q-card>
-                                </div>
 
                                 <div class="q-mb-md">
                                     <q-input filled v-model="formDataEdit.CuentaContablePorPagar" label="Cuenta contable por pagar" />
