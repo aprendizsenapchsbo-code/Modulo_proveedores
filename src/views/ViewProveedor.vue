@@ -11,6 +11,7 @@ import { departamentosColombia, tiposDocumentoColombia, tiposDocumentoExterior, 
 import { paises, departamentos, municipiosPorDepartamento, buscarPaisPorNombre, buscarDepartamentosPorNombre, buscarMunicipios } from '../data/catalogoDaneDian.js';
 import { sanitizarTextoGeneral, sanitizarDireccion, sanitizarNumero, sanitizarCorreo } from '../utils/sanitizarCampos.js';
 import { RESPONSABILIDADES_TRIBUTARIAS_RUT, parsearResponsabilidadesRUT, serializarResponsabilidadesRUT } from '../data/responsabilidadesTributariasRUT.js';
+import { generarPdfAutorizacionDatos, generarPdfConflictoIntereses } from '../utils/generarPdfAutorizacion.js';
 import logo from '../assets/img/Logo_login.png'
 
 // 2. INSTANCIAS (ruta, router, stores)
@@ -106,16 +107,7 @@ const refFormAccionistas = ref(null);
 const refFormDocumentos = ref(null);
 
 // 5. ESTADO REACTIVO - Autorizaciones y diálogos
-const autorizaDatosPersonales = ref(false);
-const autorizaConflictos = ref(false);
-const firmaAceptadaDatosPersonales = ref(false);
-const firmaAceptadaConflictos = ref(false);
-const fechaFirmaDatos = ref('');
-const fechaFirmaConflictos = ref('');
-const dialogDatos = ref(false);
-const dialogConflictos = ref(false);
-const dialogDatosAbierto = ref(false);
-const dialogConflictosAbierto = ref(false);
+
 
 // 6. ESTADO REACTIVO - Documentos y carga
 const documentosRequeridos = ref([]);
@@ -167,7 +159,7 @@ const tipoProveedorOptions = [
 ]
 
 // 8. CONSTANTES
-const MIN_FILE_SIZE_KB = 65; // mínimo configurable (rango 50-80 KB) para evitar archivos vacíos/corruptos
+const MIN_FILE_SIZE_KB = 1; // mínimo configurable (rango 1 KB) para evitar archivos vacíos/corruptos
 const MIN_FILE_SIZE_BYTES = MIN_FILE_SIZE_KB * 1024;
 const MAX_FILE_SIZE = 10 * 1024 * 1024; //10MB
 const fechaActual = new Date();
@@ -781,6 +773,11 @@ function obtenerTiposDocumentosRequeridos(tipoContribuyente, pais) {
     const paisNormalizado = pais?.trim().toLowerCase() || '';
     const esColombia = paisNormalizado === 'colombia';
 
+    const docsAutorizacionesFirmadas = [
+        'AUTORIZACION TRATAMIENTO DE DATOS PERSONALES FIRMADA',
+        'DECLARACION CONFLICTO DE INTERESES FIRMADA'
+    ];
+
     if (!esColombia) {
         const documentosBase = [
             'IDENTIFICACION TRIBUTARIA DEL PAIS ORIGEN (EIN, RFC, VAT ID)',
@@ -792,13 +789,15 @@ function obtenerTiposDocumentosRequeridos(tipoContribuyente, pais) {
                 ...documentosBase,
                 'CERTIFICADO DE EXISTENCIA Y REPRESENTACION LEGAL O EQUIVALENTE AL PAIS',
                 'COPIA DEL PASAPORTE DEL REPRESENTANTE LEGAL',
-                'ESTADOS FINANCIEROS'
+                'ESTADOS FINANCIEROS',
+                ...docsAutorizacionesFirmadas
             ];
         } else if (tipoContribuyente === 'Persona Natural') {
             return [
                 ...documentosBase,
                 'COPIA DEL PASAPORTE O DOCUMENTO DE IDENTIDAD',
-                'DECLARACIÓN JURADA DE INGRESOS (si aplica)'
+                'DECLARACIÓN JURADA DE INGRESOS (si aplica)',
+                ...docsAutorizacionesFirmadas
             ];
         }
     }
@@ -811,13 +810,15 @@ function obtenerTiposDocumentosRequeridos(tipoContribuyente, pais) {
                 'COPIA DE DOCUMENTO DE IDENTIFICACION DEL REPRESENTANTE LEGAL',
                 'CERTIFICACION BANCARIA',
                 '2 CERTIFICADOS COMERCIALES',
-                'ESTADOS FINANCIEROS COMPARATIVOS DE LOS (2) ULTIMOS AÑOS'
+                'ESTADOS FINANCIEROS COMPARATIVOS DE LOS (2) ULTIMOS AÑOS',
+                ...docsAutorizacionesFirmadas
             ];
         } else if (tipoContribuyente === 'Persona Natural') {
             return [
                 'COPIA DE RUT COMPLETO',
                 'COPIA DE DOCUMENTO DE IDENTIFICACION DEL REPRESENTANTE LEGAL',
-                'CERTIFICACIÓN BANCARIA'
+                'CERTIFICACIÓN BANCARIA',
+                ...docsAutorizacionesFirmadas
             ];
         }
     }
@@ -1122,16 +1123,6 @@ async function crearRegistro() {
         }
     }
 
-    if (modo.value === 'preregistro') {
-        if (!autorizaDatosPersonales.value || !autorizaConflictos.value) {
-            paso.value = pasoResumen.value;
-            errorNotify('Debe leer y aceptar ambas autorizaciones para continuar.');
-            if (!autorizaDatosPersonales.value) dialogDatos.value = true;
-            else dialogConflictos.value = true;
-            return;
-        }
-    }
-
     loading.value = true;
 
     const token = modo.value === 'preregistro' ? route.params.token : tokenActualizacion.value;
@@ -1147,19 +1138,9 @@ async function crearRegistro() {
         return;
     }
 
-    if (modo.value === 'preregistro') {
-        if (!autorizaDatosPersonales.value || !autorizaConflictos.value) {
-            errorNotify('Debe leer y aceptar ambas autorizaciones para continuar con el registro.');
-            if (!autorizaDatosPersonales.value) dialogDatos.value = true;
-            else if (!autorizaConflictos.value) dialogConflictos.value = true;
-            loading.value = false;
-            return;
-        }
-    }
-
-    /*=====================================================================
-       FLUIO SHAREPOINT ORIGINAL (COMENTADO PARA MODO LOCAL)
-       ===================================================================== */
+    /*  =====================================================================
+        FLUJO SHAREPOINT ORIGINAL (COMENTADO PARA MODO LOCAL)
+        ===================================================================== */
     const archivosParaSubir = [];  
     const archivosInfo = [];  
 
@@ -1316,8 +1297,9 @@ async function crearRegistro() {
         TipoContribuyente: tipoContribuyente.value,
         TipoProveedor: tipoProveedor.value,
         OtroTipoProveedor: otroTipoProveedor.value.trim(),
-        AutorizaDatosPersonales: modo.value === 'preregistro' ? autorizaDatosPersonales.value : true,
-        AutorizaConflictos: modo.value === 'preregistro' ? autorizaConflictos.value : true,
+        // Los checkboxes se reemplazaron por descarga+carga de PDFs firmados en Documentos.
+        AutorizaDatosPersonales: true,
+        AutorizaConflictos: true,
         archivosSubidos,
         TipoDocumentoProveedor: tipoDocumentoProveedor.value,
         NombreComercial: nombreComercial.value.trim(),
@@ -1381,8 +1363,9 @@ async function crearRegistro() {
         TipoContribuyente: tipoContribuyente.value,
         TipoProveedor: tipoProveedor.value,
         OtroTipoProveedor: otroTipoProveedor.value?.trim(),
-        AutorizaDatosPersonales: modo.value === 'preregistro' ? autorizaDatosPersonales.value : true,
-        AutorizaConflictos: modo.value === 'preregistro' ? autorizaConflictos.value : true,
+        // Los checkboxes se reemplazaron por descarga+carga de PDFs firmados en Documentos.
+        AutorizaDatosPersonales: true,
+        AutorizaConflictos: true,
     }; 
 
     formData.append('datosProveedor', JSON.stringify(datosProveedor));
@@ -1456,75 +1439,42 @@ async function crearRegistro() {
     }
 }
 
-// 16. AUTORIZACIONES / DIALOGOS
-const manejarClickCheckbox = (val, tipo) => {
-    if (val === false) {
-        if (tipo === 'datos') {
-            autorizaDatosPersonales.value = false;
-            firmaAceptadaDatosPersonales.value = false; 
-        } else {
-            autorizaConflictos.value = false;
-            firmaAceptadaConflictos.value = false; 
-        }
-        return;
+// 16. DESCARGA DE FORMATOS PDF (AUTORIZACIONES)
+async function descargarAutorizacionDatosPdf() {
+    try {
+        await generarPdfAutorizacionDatos({
+            razonSocial: razonSocial.value,
+            nombreRepresentante: nombreRepresentante.value,
+            numeroIdentificacion: numeroIdentificacion.value,
+            dia,
+            mes,
+            año,
+            fechaTexto: fechaActual.toLocaleDateString('es-CO')
+        });
+    } catch (error) {
+        console.error('Error al generar PDF de autorización de datos:', error?.message || error);
+        errorNotify('No se pudo generar el PDF.');
     }
-
-    if (tipo === 'datos') {
-        dialogDatos.value = true;
-        errorNotify('Por favor lea y firme la autorización dentro del diálogo');
-    } else {
-        dialogConflictos.value = true;
-        errorNotify('Por favor lea y firme la autorización dentro del diálogo');
-    }
-};
-
-const onDialogDatosOpen = () => {
-    fechaFirmaDatos.value = new Date().toLocaleString('es-CO', {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-    });
-};
-
-const onDialogConflictosOpen = () => {
-    fechaFirmaConflictos.value = new Date().toLocaleString('es-CO', {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-    })
 }
 
-const aceptarYCerrarDatos = () => {
-    if (!firmaAceptadaDatosPersonales.value) {
-        errorNotify('Debe marcar la casilla de firma para aceptar');
-        return;
+async function descargarConflictoInteresesPdf() {
+    try {
+        await generarPdfConflictoIntereses({
+            razonSocial: razonSocial.value,
+            nombreRepresentante: nombreRepresentante.value,
+            tipoDocumentoRepresentante: tipoDocumentoRepresentante.value,
+            numeroIdentificacion: numeroIdentificacion.value,
+            dia,
+            mes,
+            año,
+            fechaTexto: fechaActual.toLocaleDateString('es-CO')
+        });
+    } catch (error) {
+        console.error('Error al generar PDF de conflicto de intereses:', error?.message || error);
+        errorNotify('No se pudo generar el PDF.');
     }
-    dialogDatosAbierto.value = true;
-    autorizaDatosPersonales.value = true;
-    dialogDatos.value = false;
 }
 
-const aceptarYCerrarConflictos = () => {
-    if (!firmaAceptadaConflictos.value) {
-        errorNotify('Debe marcar la casilla de firma para aceptar');
-        return;
-    }
-    dialogConflictosAbierto.value = true;
-    autorizaConflictos.value = true;
-    dialogConflictos.value = false;
-}
-
-const onDialogDatosClose = () => {
-    dialogDatosAbierto.value = true; 
-};
-
-const onDialogConflictosClose = () => {
-    dialogConflictosAbierto.value = true; 
-};
 
 // 17. WATCHERS
 watch(tipoContribuyente, (nuevoValor, anteriorValor) => {
@@ -2379,6 +2329,17 @@ onMounted(async () => {
                                 
                                 <div v-for="doc in documentosRequeridos" :key="doc.tipo" class="q-ml-md">
                                     <p class="text-subtitle2 q-mb-xs">{{ doc.tipo }}</p>
+
+                                    <div v-if="doc.tipo === 'AUTORIZACION TRATAMIENTO DE DATOS PERSONALES FIRMADA'" class="q-mb-sm">
+                                        <q-btn flat dense icon="download" color="primary"
+                                            label="Descargar formato para firmar"
+                                            @click="descargarAutorizacionDatosPdf" />
+                                    </div>
+                                    <div v-if="doc.tipo === 'DECLARACION CONFLICTO DE INTERESES FIRMADA'" class="q-mb-sm">
+                                        <q-btn flat dense icon="download" color="primary"
+                                            label="Descargar formato para firmar"
+                                            @click="descargarConflictoInteresesPdf" />
+                                    </div>
         
                                     <!-- 2 CERTIFICADOS COMERCIALES: dos inputs separados -->
                                     <template v-if="esCertificadosComerciales(doc.tipo)">
@@ -2476,6 +2437,17 @@ onMounted(async () => {
                                 <p class="text-weight-bold text-primary q-mb-xs">Documentos requeridos</p>
                                 <div v-for="doc in documentosRequeridos" :key="doc.tipo" class="q-ml-md">
                                     <p class="text-subtitle2 q-mb-xs">{{ doc.tipo }}</p>
+
+                                    <div v-if="doc.tipo === 'AUTORIZACION TRATAMIENTO DE DATOS PERSONALES FIRMADA'" class="q-mb-sm">
+                                        <q-btn flat dense icon="download" color="primary"
+                                            label="Descargar formato para firmar"
+                                            @click="descargarAutorizacionDatosPdf" />
+                                    </div>
+                                    <div v-if="doc.tipo === 'DECLARACION CONFLICTO DE INTERESES FIRMADA'" class="q-mb-sm">
+                                        <q-btn flat dense icon="download" color="primary"
+                                            label="Descargar formato para firmar"
+                                            @click="descargarConflictoInteresesPdf" />
+                                    </div>
                                     <!-- Si ya existe un documento, mostrar información -->
                                     <div v-if="doc.urlExistente && !doc.reemplazar" class="q-mb-sm">
                                         <a :href="doc.urlExistente" target="_blank" rel="noopener noreferrer">{{ doc.nombreExistente }}</a>
@@ -2611,36 +2583,21 @@ onMounted(async () => {
                     </div>
 
                     <div v-if="modo === 'preregistro'" class="q-mt-md">
-                        <!-- AUTORIZACIONES (solo para pre-registro) -->
-                        <div style="width: 48%; display: flex; flex-direction: column; gap: 8px;">
-    
-                            <!-- Autorización de datos personales -->
-                            <div style="display: flex; align-items: center; gap: 8px;">
-                                <q-checkbox :model-value="autorizaDatosPersonales"
-                                    @update:model-value="(val) => manejarClickCheckbox(val, 'datos')"
-                                    label="Autorizo el tratamiento de datos personales"
-                                    :color="!autorizaDatosPersonales ? 'negative' : 'primary'" />
-    
-                                <q-btn flat round dense icon="info" color="primary" size="sm" @click="dialogDatos = true" />
-                            </div>
-                            <span v-if="intentoEnviar && !autorizaDatosPersonales" style="color: red; font-size: 12px;">
-                                Debe aceptar la autorización de tratamiento de datos personales.
-                            </span>
-    
-                            <!-- Autorización de conflictos de intereses -->
-                            <div style="display: flex; align-items: center; gap: 8px;">
-                                <q-checkbox :model-value="autorizaConflictos"
-                                    @update:model-value="(val) => manejarClickCheckbox(val, 'conflictos')"
-                                    label="Confirmo que he leído y acepto la declaración de conflictos de intereses"
-                                    :color="!autorizaConflictos ? 'negative' : 'primary'" />
-    
-                                <q-btn flat round dense icon="info" color="primary" size="sm"
-                                    @click="dialogConflictos = true" />
-                            </div>
-                            <span v-if="intentoEnviar && !autorizaConflictos" style="color: red; font-size: 12px;">
-                                Debe aceptar la autorización de declaración de conflictos e intereses.
-                            </span>
-                        </div>
+                        <!-- Resumen informativo (sin descarga): la descarga/carga se hace en el paso Documentos -->
+                        <p class="text-subtitle2 text-primary q-mb-sm">Autorizaciones firmadas (PDF)</p>
+                        <q-list bordered separator class="rounded-borders bg-white">
+                            <q-item
+                                v-for="doc in documentosRequeridos.filter(d => ['AUTORIZACION TRATAMIENTO DE DATOS PERSONALES FIRMADA', 'DECLARACION CONFLICTO DE INTERESES FIRMADA'].includes(d.tipo))"
+                                :key="doc.tipo"
+                            >
+                                <q-item-section>
+                                    <q-item-label>{{ doc.tipo }}</q-item-label>
+                                </q-item-section>
+                                <q-item-section side>
+                                    <q-badge :color="doc.archivo ? 'positive' : 'grey-6'" :label="doc.archivo ? 'Adjunto' : 'Pendiente'" />
+                                </q-item-section>
+                            </q-item>
+                        </q-list>
                     </div>
 
                     <q-banner v-else rounded dense class="bg-blue-1 text-dark q-mt-md">
@@ -2662,178 +2619,6 @@ onMounted(async () => {
         </section>
     </div>
 
-    <!-- Diálogo de autorización de datos personales -->
-    <q-dialog v-model="dialogDatos" maximized persistent @show="onDialogDatosOpen" @hide="onDialogDatosClose">
-        <q-card style="max-width: 700px; width: 100%; margin: auto;">
-            <q-card-section class="bg-primary text-white">
-                <div class="text-h6">Autorización de Datos Personales</div>
-                <div class="text-subtitle2">PCH SAN BARTOLOME SAS ESP</div>
-            </q-card-section>
-            <q-card-section class="text-justify" style="max-height: 70vh; overflow-y: auto;">
-                <p>
-                    Yo, <strong>{{ nombreRepresentante || '___________________' }}</strong>,
-                    identificado como aparece al pie de mi firma, y actuando en representación legal de
-                    <strong>{{ razonSocial || '___________________' }}</strong>
-                    manifiesto expresamente mi consentimiento libre y expreso, para que
-                    <strong>PCH SAN BARTOLOME SAS ESP</strong>, sociedad comercial con domicilio en
-                    la Calle 70 # 7-30 Edificio Séptima Setenta en la ciudad de Bogotá D.C.,
-                    como Responsable de la información, obtenga, use, almacene, y administre
-                    la información personal que conozca, con ocasión a la relación comercial
-                    vigente, para las siguientes finalidades:
-                </p>
-                <ol class="q-ml-md q-mt-sm">
-                    <li>Creación y/o actualización de clientes y proveedores</li>
-                    <li>Reporte de obligaciones tributarias y legales</li>
-                    <li>Formalización de contratos</li>
-                    <li>Gestión de pagos, cuentas por pagar, información exógena, reporte de impuestos</li>
-                    <li>Suministro de servicios</li>
-                    <li>Gestión Administrativa, manejo de información financiera, contable, fiscal y legal</li>
-                    <li>Comunicaciones físicas y/o electrónicas con los empleados del cliente y del proveedor derivadas
-                        de
-                        la relación comercial</li>
-                </ol>
-
-                <p class="text-weight-bold q-mt-md q-mb-md">TRATAMIENTO DE LOS DATOS, DERECHOS DE TITULAR Y MEDIDAS DE
-                    SEGURIDAD</p>
-                <ul class="q-ml-md">
-                    <li>Conozco que los datos que sobre mi se obtengan, serán administrados por <strong>PCH SAN
-                            BARTOLOME
-                            SAS ESP</strong>, con un nivel adecuado de protección,
-                        asegurando la debida confidencialidad de dicha información y evitando la consulta por parte de
-                        terceros no autorizados,
-                        salvo que esta sea requerida por una entidad pública o administrativa en ejercicio de sus
-                        funciones
-                        legales o por orden judicial,
-                        casos de urgencia médica o sanitaria o en aquellos casos regulados en el artículo 10 de la ley
-                        1581
-                        de 2012.</li>
-                    <li>Conozco que la información personal que suministro, se encuentra almacenada en la oficina
-                        principal
-                        y/o sedes de <strong>PCH SAN BARTOLOME SAS ESP</strong>,
-                        contando con todos las medidas de seguridad físicas, técnicas y administrativas para evitar su
-                        perdida, adulteración, uso fraudulento o no adecuado.
-                    </li>
-                    <li>Declaro que <strong>PCH SAN BARTOLOME SAS ESP</strong>, ha puesto en mi conocimiento, el derecho
-                        que
-                        poseo como titular de la información entregada,
-                        de recibir en cualquier momento información acerca del tratamiento dado a los datos entregados
-                        y/o
-                        de solicitar la actualización,
-                        rectificación y/o supresión de los datos personales recolectados o la revocatoria de la
-                        autorización
-                        otorgada, lo cual podré solicitar
-                        mediante un correo electrónico enviado a <strong>eticaycumplimiento@pch-sbo.com</strong> o una
-                        comunicación dirigida a la dirección:
-                        <strong>Calle 70 # 7-30</strong> Edificio Séptima Setenta de la ciudad de Bogotá.
-                    </li>
-                    <li>Conozco que <strong>PCH SAN BARTOLOME SAS ESP</strong>, cuenta con una politica de Protección de
-                        Datos Personales la cual podré solicitar
-                        a través del correo electrónico <strong>eticaycumplimiento@pch-sbo.com</strong>
-                    </li>
-                </ul>
-
-                <p class="q-mt-md">
-                    La presente autorización, se firma a los <strong>{{ dia }}</strong> días del mes de <strong>{{ mes
-                        }}</strong> del año <strong>{{ año }}</strong>
-                </p>
-                <p>Nombre del Representante Legal: <strong>{{ nombreRepresentante || '___________________' }}</strong>
-                </p>
-                <p>Cédula de Ciudadanía: <strong>{{ numeroIdentificacion || '___________________' }}</strong></p>
-            </q-card-section>
-
-            <div class="q-mt-lg q-pa-md bg-grey-2 rounded-borders">
-                <q-checkbox v-model="firmaAceptadaDatosPersonales"
-                    label="Firmo digitalmente este documento al marcar esta casilla" color="primary" />
-                <p>
-                    Al aceptar, declaro que la información es verídica y doy mi consentimiento el {{ fechaFirmaDatos ||
-                        '___________________' }}
-                </p>
-
-            </div>
-
-            <q-card-actions align="right">
-                <q-btn flat label="Cerrar sin aceptar" color="grey" v-close-popup />
-
-                <q-btn flat label="He leído y acepto" color="primary" :disable="!firmaAceptadaDatosPersonales"
-                    @click="aceptarYCerrarDatos" />
-            </q-card-actions>
-
-        </q-card>
-    </q-dialog>
-
-    <!-- Diálogo de autorización de conflictos de intereses -->
-    <q-dialog v-model="dialogConflictos" maximized persistent @show="onDialogConflictosOpen"
-        @hide="onDialogConflictosClose">
-        <q-card style="max-width: 700px; width: 100%; margin: auto;">
-            <q-card-section class="bg-primary text-white">
-                <div class="text-h6">Declaración de Conflictos de Intereses</div>
-                <div class="text-subtitle2">PCH SAN BARTOLOMÉ SAS ESP</div>
-            </q-card-section>
-            <q-card-section class="text-justify" style="max-height: 80vh; overflow-y: auto;">
-                <p>
-                    Yo, <strong>{{ nombreRepresentante || '___________________' }}</strong>,
-                    en calidad de representante de <strong>{{ razonSocial || '___________________' }}</strong>,
-                    identificado(a) con <strong>{{ tipoDocumentoRepresentante || '___________________' }}</strong> y
-                    <strong>{{ numeroIdentificacion || '___________________' }}</strong>,
-                    actuando en nombre propio y/o en representación de mi empresa, declaro bajo la gravedad de juramento
-                    lo
-                    siguiente:
-                </p>
-                <ol class="q-ml-md">
-                    <li class="text-weight-bold q-mt-md">Ausencia de Conflicto de Interés:</li>
-                    <p>
-                        Confirmo que, hasta la fecha, no existe ningún tipo de relación personal, financiera, laboral o
-                        de
-                        cualquier otra índole con empleados, representantes o accionistas de <strong>PCH SAN BARTOLOME
-                            SAS
-                            ESP</strong>,
-                        que pueda generar un conflicto de intéres directo o indirecto en la relación comercial que
-                        mantenemos.
-                    </p>
-                    <li class="text-weight-bold q-mt-md">Declaración de Situaciones Potenciales:</li>
-                    <p>
-                        En caso de que en el futuro surja alguna situación que pueda ser considerada un conflicto de
-                        interés,
-                        me comprometo a notifcar de manera inmediata y por escrito a <strong>PCH SAN BARTOLOME SAS
-                            ESP</strong> para proceder a gestionar la situación según las políticas de la compañía.
-                    </p>
-                    <li class="text-weight-bold q-mt-md">Compromiso Ético</li>
-                    <p>
-                        Aseguro que todas las interacciones y transacciones realizadas entre <strong>{{ razonSocial ||
-                            '___________________' }}</strong> y <strong>PCH SAN BARTOLOME SAS ESP</strong>
-                        estarán alineados con principios éticos, legales y transparentes, buscando en todo momento la
-                        equidad y el beneficio mutuo.
-                    </p>
-                </ol>
-                <p class="q-mt-md">
-                    La presente autorización, se firma a los <strong>{{ dia }}</strong> días del mes de <strong>{{ mes
-                        }}</strong> del año <strong>{{ año }}</strong>
-                </p>
-                <p>Nombre del Representante Legal: <strong>{{ nombreRepresentante || '___________________' }}</strong>
-                </p>
-                <p>Cédula de Ciudadanía: <strong>{{ numeroIdentificacion || '___________________' }}</strong></p>
-            </q-card-section>
-
-            <div class="q-mt-lg q-pa-md bg-grey-2 rounded-borders">
-                <q-checkbox v-model="firmaAceptadaConflictos"
-                    label="Firmo digitalmente este documento al marcar esta casilla" color="primary" />
-                <p>
-                    Al aceptar, declaro que la información es verídica y doy mi consentimiento el {{
-                        fechaFirmaConflictos ||
-                        '___________________' }}
-                </p>
-
-            </div>
-
-            <q-card-actions align="right">
-                <q-btn flat label="Cerrar sin aceptar" color="grey" v-close-popup />
-
-                <q-btn flat label="He leído y acepto" color="primary" :disable="!firmaAceptadaConflictos"
-                    @click="aceptarYCerrarConflictos" />
-            </q-card-actions>
-
-        </q-card>
-    </q-dialog>
 </template>
 
 <style scoped lang="scss">
