@@ -2,6 +2,8 @@ import { createRouter, createWebHashHistory } from "vue-router";
 // import { useProveedorStore } from '../stores/proveedor.js';
 import { useUsuarioStore, normalizarRol, ROLES } from "../stores/usuario.js";
 
+import { errorNotify } from "../composables/Notify.js";
+
 // import Login from "../views/Login.vue";
 import Dashboard from "../views/Dashboard.vue";
 import ViewProveedor from "../views/ViewProveedor.vue";
@@ -20,7 +22,7 @@ const routes = [
     {path: '/formulario-proveedor/:token', component: ViewProveedor},
     {path: '/token-invalido', component: ViewTokenExpirado},
     {path: '/registro-exitoso', component: registroExitoso},
-    {path: '/aprobacion-pre-registro/:razonSocial', name: 'AprobarPreRegistro', component: AprobacionPreRegistro, meta: {requiresAuth: true, roles: [ROLES.ADMINISTRADORES, ROLES.OFICIAL_CUMPLIMIENTO]}},
+    {path: '/aprobacion-pre-registro/:razonSocial', name: 'AprobarPreRegistro', component: AprobacionPreRegistro, meta: {requiresAuth: true, roles: [ROLES.OFICIAL_CUMPLIMIENTO]}},
     {path: '/activar-cuenta', component: ActivarCuenta},
     // H-12: deshabilitada hasta conectar con backend real.
     // {path: '/evaluacion-proveedores', component: EvaluacionProveedores,
@@ -52,6 +54,7 @@ router.beforeEach((to, from, next) => {
     if (to.meta.roles && estaAutenticado) {
         const rol = normalizarRol(usuarioStore.usuario?.rol)
         if (!to.meta.roles.includes(rol)) {
+            errorNotify('No tienes permisos para acceder a esta sección.')
             return next('/dashboard')
         }
     }
