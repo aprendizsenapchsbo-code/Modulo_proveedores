@@ -91,7 +91,7 @@ const puedeConfirmarAprobacion = computed(() => {
 
 const puedeConfirmarRechazo = computed(() => {
     if (loading.value) return false;
-    return String(comentario.value || '').trim().length > 0;
+    return true;
 });
 
 async function enviarDecision(tipo) {
@@ -703,8 +703,9 @@ const descargarDocumento = async (nombre) => {
                     filled
                     type="textarea"
                     autogrow
+                    maxlength="1000"
                     label="Comentario / observaciones"
-                    :hint="puedeConfirmarRechazo ? 'Comentario ingresado.' : 'Obligatorio si vas a rechazar. Opcional/recomendado si vas a aprobar.'"
+                    hint="Opcional. Si lo ingresas, se incluirá en la notificación"
                 />
             </div>
 
@@ -713,7 +714,7 @@ const descargarDocumento = async (nombre) => {
                     <q-icon name="info" color="primary" />
                 </template>
                 <div><strong>Aprobar:</strong> exige adjuntar "Evaluación de Riesgos" y que todos los documentos cumplan.</div>
-                <div><strong>Rechazar:</strong> exige ingresar el motivo en el comentario.</div>
+                <div><strong>Rechazar:</strong> el comentario es opcional.</div>
             </q-banner>
 
             <div v-if="esOficialCumplimiento" class="q-mb-md" style="display: flex; justify-content: space-evenly; gap: 12px; flex-wrap: wrap;">
