@@ -38,7 +38,7 @@ export const useUsuarioStore = defineStore('usuario', () => {
     const esOficialCumplimiento = computed(() => rol.value === ROLES.OFICIAL_CUMPLIMIENTO)
     const esConsulta = computed(() => rol.value === ROLES.CONSULTA)
     const esSoloLectura = computed(() => esConsulta.value)
-    const puedeAprobar = computed(() => esAdministrador.value || esOficialCumplimiento.value)
+    const puedeAprobar = computed(() => esOficialCumplimiento.value)
     const puedeGestionar = computed(() => esAdministrador.value)
     const puedeVerAdministracion = computed(() => esAdministrador.value)
 

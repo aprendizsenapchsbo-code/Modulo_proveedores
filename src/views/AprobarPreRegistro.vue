@@ -1,17 +1,20 @@
 <script setup>
+import { useAprobarPreRegistroStore } from '../stores/aprobarPreRegistro.js';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { useAprobarPreRegistroStore } from '../stores/aprobarPreRegistro.js';
-import { useUsuarioStore } from '../stores/usuario.js';
+import { useQuasar } from 'quasar';
+import { ROLES, useUsuarioStore } from '../stores/usuario.js';
 import { errorNotify, exitoNotify } from '../composables/Notify.js';
 import apiClient from '../services/axios.js';
 import { construirUrlDocumento } from '../utils/urlDocumento.js';
 import { parsearResponsabilidadesRUT, descripcionResponsabilidadesRUT } from '../data/responsabilidadesTributariasRUT.js';
 
 const route = useRoute();
-const router = useRouter()
+const router = useRouter();
+const $q = useQuasar();
 const aprobarPreRegistro = useAprobarPreRegistroStore();
 const usuarioStore = useUsuarioStore();
+const esOficialCumplimiento = computed(() => usuarioStore.rol === ROLES.OFICIAL_CUMPLIMIENTO);
 
 const evaluaciones = ref([]);
 const loadingAprobar = ref(false);
@@ -74,7 +77,7 @@ function validarArchivoEvaluacion(file) {
     if (!esPdf) return 'El archivo de Evaluación de Riesgos debe ser PDF';
     const maxBytes = 10 * 1024 * 1024;
     if (file.size > maxBytes) return 'El archivo de Evaluación de Riesgos supera los 10 MB permitidos';
-    if (file.size < 65 * 1024) return 'El archivo de Evaluación de Riesgos es demasiado pequeño (mínimo 65 KB)';
+    if (file.size < 1 * 1024) return 'El archivo de Evaluación de Riesgos es demasiado pequeño (mínimo 1 KB)';
     return null;
 }
 
@@ -179,6 +182,11 @@ const recargar = () => {
 };
 
 onMounted(() => {
+    if (!esOficialCumplimiento.value) {
+        errorNotify('No tienes permisos para aprobar o rechazar prerregistros.')
+        router.replace('/dashboard')
+        return
+    }
     cargaData();
 });
 
@@ -708,7 +716,7 @@ const descargarDocumento = async (nombre) => {
                 <div><strong>Rechazar:</strong> exige ingresar el motivo en el comentario.</div>
             </q-banner>
 
-            <div class="q-mb-md" style="display: flex; justify-content: space-evenly; gap: 12px; flex-wrap: wrap;">
+            <div v-if="esOficialCumplimiento" class="q-mb-md" style="display: flex; justify-content: space-evenly; gap: 12px; flex-wrap: wrap;">
                 <q-btn
                     label="Aprobar"
                     color="positive"
