@@ -378,6 +378,17 @@ const cumplimientoGeneral = computed(() => {
 // Roles / permisos
 const esAdmin = computed(() => usuarioStore.esAdministrador);
 const puedeAprobar = computed(() => usuarioStore.puedeAprobar);
+const esConsulta = computed(() => usuarioStore.esConsulta);
+const esDocumentoEvaluacionRiesgos = (docOrName) => {
+    const tipo = String(docOrName?.tipo || '').trim().toUpperCase();
+    const nombre = String(docOrName?.nombre || docOrName || '').trim().toLowerCase();
+    return tipo === 'EVALUACIÓN DE RIESGOS'
+        || tipo === 'EVALUACION DE RIESGOS'
+        || nombre.startsWith('evaluacion-riesgos-');
+}
+const documentosVisiblesView = computed(() =>
+    (formDataView.value?.Documentos || []).filter((d) => !(esConsulta.value && esDocumentoEvaluacionRiesgos(d)))
+);
 const esOficialCumplimiento = computed(() => usuarioStore.esOficialCumplimiento);
 const esSoloLectura = computed(() => usuarioStore.esSoloLectura);
 
@@ -467,6 +478,10 @@ const getColorDocumento = (tipo) => {
 const abrirDocumento = async (razonSocial, nombre) => {
     // FE-007: la URL se construye con el origen fijo de la API; no se usa
     // documento.url, así el JWT nunca se envía a un host externo.
+    if (esConsulta.value && esDocumentoEvaluacionRiesgos(nombre)) {
+        errorNotify('No tienes permisos para acceder a este documento');
+        return;
+    }
     const url = construirUrlDocumento(apiClient.defaults.baseURL, razonSocial, nombre)
     if (!url) {
         errorNotify('URL del documento no disponible')
@@ -497,6 +512,10 @@ const abrirDocumento = async (razonSocial, nombre) => {
 const descargarDocumento = async (razonSocial, nombre) => {
     // FE-007: misma regla que al abrir; nunca se adjunta el JWT a una URL
     // que venga de los datos.
+    if (esConsulta.value && esDocumentoEvaluacionRiesgos(nombre)) {
+        errorNotify('No tienes permisos para acceder a este documento');
+        return;
+    }
     const url = construirUrlDocumento(apiClient.defaults.baseURL, razonSocial, nombre)
     if (!url) {
         errorNotify('URL del documento no disponible')
@@ -2074,13 +2093,13 @@ onUnmounted(() => {
                             <p class="text-subtitle1 text-primary q-mb-sm text-weight-bold">Documentos Adjuntos</p>
                             
                             <q-list bordered separator class="rounded-borders bg-white">
-                                <q-item v-if="!formDataView.Documentos || formDataView.Documentos.length === 0">
+                                <q-item v-if="!documentosVisiblesView.length">
                                     <q-item-section class="text-grey-6 text-center">
                                         No hay documentos cargados.
                                     </q-item-section>
                                 </q-item>
 
-                                <q-item v-for="(documento, index) in (formDataView.Documentos || [])" :key="index">
+                                <q-item v-for="(documento, index) in documentosVisiblesView" :key="index">
                                     <q-item-section avatar>
                                         <q-icon 
                                             :name="getIconDocumento(documento.nombre, documento.formato, documento.url)" 
