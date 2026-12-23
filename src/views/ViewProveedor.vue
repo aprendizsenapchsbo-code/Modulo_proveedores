@@ -112,6 +112,8 @@ const refFormDocumentos = ref(null);
 // 6. ESTADO REACTIVO - Documentos y carga
 const documentosRequeridos = ref([]);
 const loading = ref(false);
+const progresoCarga = ref(0);
+const mensajeCarga = ref('');
 const intentoEnviar = ref(false);
 
 // 7. DATOS ESTATICOS
@@ -958,36 +960,71 @@ async function solicitarUrlsCarga(token, archivosInfo, razonSocial) {
     return response.data;
 }
 
-async function subirArchivoUrl(uploadUrl, file) {
-    const fileSize = file.size;
-    const range = `bytes 0-${fileSize-1}/${fileSize}`;
-    const response = await fetch(uploadUrl, {
-        method: 'PUT',
-        headers: { 
-            'Content-Type': 'application/octet-stream',
-            'Content-Range': range
-        },
-        body: file
+async function subirArchivoUrl(uploadUrl, file, onProgress) {
+    return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('PUT', uploadUrl);
+        xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+        xhr.setRequestHeader('Content-Range', `bytes 0-${file.size - 1}/${file.size}`);
+
+        xhr.upload.onprogress = (evt) => {
+            if (evt.lengthComputable && typeof onProgress === 'function') {
+                onProgress(evt.loaded);
+            }
+        };
+
+        xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) resolve(true);
+            else reject(new Error(`Error al subir archivo: ${xhr.status} ${xhr.responseText || ''}`));
+        };
+
+        xhr.onerror = () => reject(new Error('Error de red al subir archivo'));
+        xhr.send(file);
     });
-    if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Error al subir archivo: ${response.status} ${errorText}`);
-    }
-    return true;
 }
 
 async function subirArchivos(urls, archivosPorIndice) {
-    const resultados = [];
-    for (let i = 0; i < urls.length; i++) {
+    const totalBytes = archivosPorIndice.reduce((acc, f) => acc + (f?.size || 0), 0) || 1;
+    const progresoPorArchivo = new Array(urls.length).fill(0);
+    let completados = 0;
+
+    const actualizarProgreso = () => {
+        const cargado = progresoPorArchivo.reduce((a, b) => a + b, 0);
+        progresoCarga.value = Math.min(100, Math.round((cargado / totalBytes) * 100));
+        mensajeCarga.value = `Subiendo documentos... ${completados}/${urls.length} (${progresoCarga.value}%)`;
+    };
+
+    const subirUno = async (i) => {
         const { uploadUrl, nombre, tipo, nombreOriginal } = urls[i];
         const file = archivosPorIndice[i];
         try {
-            await subirArchivoUrl(uploadUrl, file);
-            resultados.push({ nombre, tipo, nombreOriginal });
-        } catch (err) {
-            throw new Error(`Fallo al subir "${nombreOriginal}": ${err.message}`);
+            await subirArchivoUrl(uploadUrl, file, (loaded) => {
+                progresoPorArchivo[i] = Math.min(loaded, file?.size || 0);
+                actualizarProgreso();
+            });
+            progresoPorArchivo[i] = file?.size || 0;
+            completados += 1;
+            actualizarProgreso();
+            return { nombre, tipo, nombreOriginal };
+        } catch (error) {
+            throw new Error(`Fallo al subir "${nombreOriginal}": ${error.message}`);
         }
-    }
+    };
+
+    const limite = 3; // Subir 2-3 a la vez para acelerar sin saturar
+    const resultados = new Array(urls.length);
+    let siguiente = 0;
+
+    const worker = async () => {
+        while (siguiente < urls.length) {
+            const actual = siguiente++;
+            resultados[actual] = await subirUno(actual);
+        }
+    };
+    
+    await Promise.all(Array.from({ length: Math.min(limite, urls.length) }, () => worker()));
+    progresoCarga.value = 100;
+    mensajeCarga.value = `Documentos cargados (${urls.length}/${urls.length}). Validando información...`
     return resultados;
 }
 
@@ -1026,12 +1063,17 @@ function precargarDatos(data) {
     const docsExistentes = data.Documentos || [];
 
     documentosRequeridos.value = tiposRequeridos.map(tipo => {
-        const existente = docsExistentes.find(doc => doc.tipo === tipo);
+        const existentesTipo = docsExistentes.filter(doc => doc.tipo === tipo)
+        const existente = existentesTipo[0] || null;
         return {
             tipo: tipo,
             archivo: [],
-            nombreExistente: existente ? existente.nombreOriginal : null,
+            nombreExistente: existente ? (existente.nombreOriginal || existente.nombre) : null,
             urlExistente: existente ? existente.url : null,
+            existentes: existentesTipo.map(d => ({
+                nombre: d.nombreOriginal || d.nombre,
+                url: d.url
+            })),
             reemplazar: false,
         };
     });
@@ -1081,6 +1123,10 @@ function precargarDatos(data) {
     const codDepto = depRaw?.codigo || codigoDepartamento.value || '';
     const municipioRaw = buscarMunicipios(ciudad.value, codDepto) || null;
     municipioSeleccionado.value = municipioRaw ? { label: municipioRaw.nombreMostrar, value: municipioRaw.codigoMunicipio, raw: municipioRaw } : null;
+    if (municipioRaw) {
+        ciudad.value = municipioRaw.nombre || ciudad.value;
+        codigoMunicipio.value = municipioRaw.codigoMunicipio || codigoMunicipio.value;
+    }
 
     // Compatibilidad con registros viejos (sin códigos guardados)
     if (!codigoPais.value) codigoPais.value = paisRaw?.codigo || '';
@@ -1163,6 +1209,9 @@ async function crearRegistro() {
         }
     }
 
+    progresoCarga.value = 0;
+    mensajeCarga.value = archivosInfo.length > 0 ? 'Preparando carga de documentos...' : 'Enviando información...';
+
     let urlsCarga = [];
     if (archivosInfo.length > 0) {
         try {
@@ -1171,6 +1220,7 @@ async function crearRegistro() {
         } catch (error) {
             errorNotify(error.response?.data?.msg || 'Error al preparar la carga de documentos');
             loading.value = false;
+            mensajeCarga.value = '';
             return;
         }
     }
@@ -1181,6 +1231,7 @@ async function crearRegistro() {
     } catch (error) {
         errorNotify(error.message || 'Error al subir los documentos');
         loading.value = false;
+        mensajeCarga.value = '';
         return;
     }
 
@@ -1436,6 +1487,8 @@ async function crearRegistro() {
         }
     } finally {
         loading.value = false;
+        mensajeCarga.value = '';
+        progresoCarga.value = 0;
     }
 }
 
@@ -1574,6 +1627,7 @@ watch(pais, (nuevoPais) => {
 
 // Cuando se cambie el departamento, limpiar municipio
 watch(() => departamentoSeleccionado.value?.raw?.codigo || departamentoSeleccionado.value?.value || '', (nuevoCodigo, viejoCodigo) => {
+    if (cargando.value) return;
     if (nuevoCodigo === viejoCodigo) return;
     municipioSeleccionado.value = null;
     ciudad.value = '';
@@ -1581,6 +1635,7 @@ watch(() => departamentoSeleccionado.value?.raw?.codigo || departamentoSeleccion
 });
 
 watch(tipoDocumentoProveedor, () => {
+    if (cargando.value) return;
     if (!requiereDV.value) {
         dv.value = '';
     }
@@ -1653,7 +1708,7 @@ onMounted(async () => {
             precargarDatos(response.data.data);
             tokenValido.value = true;
             exitoNotify('Formulario precargado con tus datos. Modifica lo necesario.');
-            cargando.value = false;
+            setTimeout(() => { cargando.value = false; }, 0);
             return;
         }
     } catch (error) {
@@ -1682,10 +1737,23 @@ onMounted(async () => {
 
 <template>
 
-    <div v-if="cargando" class="flex flex-center" style="height: 100vh; background-color: #f5f5f5;">
-        <div class="text-center">
-            <q-spinner size="60px" color="primary"/>
-            <p class="q-mt-md text-grey-7">Cargando formulario, espere un momento...</p>
+    <div v-if="cargando" class="pantallaProveedor bg-grey-2 q-pa-md" style="min-height: 100vh;">
+        <div style="max-width: 1200px; margin: 0 auto;">
+            <q-skeleton type="text" width="45%" height="42px" class="q-mb-md q-mx-auto" />
+            <q-skeleton type="text" width="280px" class="q-mb-xl q-mx-auto" />
+
+            <q-skeleton type="rect" height="56px" class="q-mb-md" />
+            <div class="row q-col-gutter-md q-mb-md">
+                <div class="col-12 col-md-4"><q-skeleton type="QInput" /></div>
+                <div class="col-12 col-md-4"><q-skeleton type="QInput" /></div>
+                <div class="col-12 col-md-4"><q-skeleton type="QInput" /></div>
+            </div>
+            <div class="row q-col-gutter-md q-mb-md">
+                <div class="col-12 col-md-6"><q-skeleton type="QInput" /></div>
+                <div class="col-12 col-md-6"><q-skeleton type="QInput" /></div>
+            </div>
+            <q-skeleton type="rect" height="140px" class="q-mb-md" />
+            <q-skeleton type="rect" height="90px" />
         </div>
     </div>
 
@@ -2331,11 +2399,17 @@ onMounted(async () => {
                                     <p class="text-subtitle2 q-mb-xs">{{ doc.tipo }}</p>
 
                                     <div v-if="doc.tipo === 'AUTORIZACION TRATAMIENTO DE DATOS PERSONALES FIRMADA'" class="q-mb-sm">
+                                        <div class="text-caption text-negative q-mb-xs">
+                                            Debe estar firmado por el representante legal; de lo contrario, el prerregistro será rechazado/devuelto.
+                                        </div>
                                         <q-btn flat dense icon="download" color="primary"
                                             label="Descargar formato para firmar"
                                             @click="descargarAutorizacionDatosPdf" />
                                     </div>
                                     <div v-if="doc.tipo === 'DECLARACION CONFLICTO DE INTERESES FIRMADA'" class="q-mb-sm">
+                                        <div class="text-caption text-negative q-mb-xs">
+                                            Debe estar firmado por el representante legal; de lo contrario, el prerregistro será rechazado/devuelto.
+                                        </div>
                                         <q-btn flat dense icon="download" color="primary"
                                             label="Descargar formato para firmar"
                                             @click="descargarConflictoInteresesPdf" />
@@ -2439,30 +2513,43 @@ onMounted(async () => {
                                     <p class="text-subtitle2 q-mb-xs">{{ doc.tipo }}</p>
 
                                     <div v-if="doc.tipo === 'AUTORIZACION TRATAMIENTO DE DATOS PERSONALES FIRMADA'" class="q-mb-sm">
+                                        <div class="text-caption text-negative q-mb-xs">
+                                            Debe estar firmado por el representante legal; de lo contrario, el prerregistro será rechazado/devuelto.
+                                        </div>
                                         <q-btn flat dense icon="download" color="primary"
                                             label="Descargar formato para firmar"
                                             @click="descargarAutorizacionDatosPdf" />
                                     </div>
                                     <div v-if="doc.tipo === 'DECLARACION CONFLICTO DE INTERESES FIRMADA'" class="q-mb-sm">
+                                        <div class="text-caption text-negative q-mb-xs">
+                                            Debe estar firmado por el representante legal; de lo contrario, el prerregistro será rechazado/devuelto.
+                                        </div>
                                         <q-btn flat dense icon="download" color="primary"
                                             label="Descargar formato para firmar"
                                             @click="descargarConflictoInteresesPdf" />
                                     </div>
                                     <!-- Si ya existe un documento, mostrar información -->
-                                    <div v-if="doc.urlExistente && !doc.reemplazar" class="q-mb-sm">
-                                        <a :href="doc.urlExistente" target="_blank" rel="noopener noreferrer">{{ doc.nombreExistente }}</a>
+                                    <div v-if="((doc.existentes && doc.existentes.length) || doc.urlExistente) && !doc.reemplazar" class="q-mb-sm">
+                                        <div v-if="doc.existentes && doc.existentes.length">
+                                            <div v-for="(ex, idx) in doc.existentes" :key="idx" class="q-mb-xs">
+                                                <a :href="ex.url" target="_blank" rel="noopener noreferrer">{{ ex.nombre }}</a>
+                                            </div>
+                                        </div>
+                                        <div v-else>
+                                            <a :href="doc.urlExistente" target="_blank" rel="noopener noreferrer">{{ doc.nombreExistente }}</a>
+                                        </div>
                                         <q-btn 
                                             flat 
                                             dense 
                                             icon="refresh"
                                             color="primary"
                                             label="Reemplazar"
-                                            @click="doc.reemplazar = true"
+                                            @click="doc.reemplazar = true; doc.archivo = []"
                                             class="q-ml-sm"
                                         />
                                     </div>
                                     <!-- Input para subir nuevo archivo (cuando no existe o se quiera reemplazar) -->
-                                    <div v-if="!doc.urlExistente || doc.reemplazar">
+                                    <div v-if="!((doc.existentes && doc.existentes.length) || doc.urlExistente) || doc.reemplazar">
         
                                         <!-- 2 CERTIFICADOS COMERCIALES: dos inputs separados -->
                                         <template v-if="esCertificadosComerciales(doc.tipo)">
@@ -2604,6 +2691,21 @@ onMounted(async () => {
                         Revisa la infromación antes de guardar. Los datos de tesorería se actualizarán en tu ficha.
                     </q-banner>
                 </q-step>
+
+                <div v-if="loading" class="q-mt-md q-mb-md">
+                    <div class="text-caption text-grey-7 q-mb-xs">
+                        {{ mensajeCarga || 'Procesando...' }}
+                    </div>
+                    <q-linear-progress :value="progresoCarga / 100" size="16px" rounded color="primary" stripe>
+                        <div class="absolute-full flex flex-center">
+                            <q-badge
+                                color="white"
+                                text-color="primary"
+                                :label="`${progresoCarga}%`"
+                            />
+                        </div>
+                    </q-linear-progress>
+                </div>
 
                 <!-- NAVEGACION -->
                 <template v-slot:navigation>
