@@ -138,10 +138,17 @@ function filtrarResponsabilidadesRUTEdit(val, update) {
     });
 }
 
-const optionsFiltroEstado = [
+const optionsFiltroEstadoBase = [
     'Pendientes de revisión',
     ...optionsEstado
 ];
+
+const optionsFiltroEstadoOficial = [
+    'Pendientes de revisión',
+    'Registrado',
+    'Actualizado',
+    'Inactivo'
+]
 
 // 5. COLUMNAS DE LA TABLA
 const columns = [
@@ -391,6 +398,9 @@ const documentosVisiblesView = computed(() =>
 );
 const esOficialCumplimiento = computed(() => usuarioStore.esOficialCumplimiento);
 const esSoloLectura = computed(() => usuarioStore.esSoloLectura);
+const optionsFiltroEstado = computed(() => 
+    esOficialCumplimiento.value ? optionsFiltroEstadoOficial : optionsFiltroEstadoBase
+)
 
 // Feedback visual SIN parser: solo detecta campos llenos/vacíos
 const CRON_LABELS = ['Minuto', 'Hora', 'Día', 'Mes', 'Día-Sem'];
@@ -1429,7 +1439,8 @@ onUnmounted(() => {
                     </div>
 
                     <div class="contenido2">
-                        <span class="numeroTotalProveedores text-h5 text-bold">{{ totalProveedores.toLocaleString('es-CO') }}</span>
+                        <q-skeleton v-if="cargandoResumen && totalProveedores === 0" type="text" width="90px" height="32px" />
+                        <span v-else class="numeroTotalProveedores text-h5 text-bold">{{ totalProveedores.toLocaleString('es-CO') }}</span>
                         <!-- <span class="porcentajeMensual text-primary">12% este mes</span> -->
                     </div>
                 </div>
@@ -1441,7 +1452,8 @@ onUnmounted(() => {
                     </div>
 
                     <div class="contenido2">
-                        <span class="numeroTotalProveedores text-h5 text-bold">{{ totalProveedoresPendientes }}</span>
+                        <q-skeleton v-if="cargandoResumen && resumen.total === 0" type="text" width="60px" height="32px" />
+                        <span v-else class="numeroTotalProveedores text-h5 text-bold">{{ totalProveedoresPendientes }}</span>
                         <span class="porcentajeMensual text-grey-5" >Requiere atención inmediata</span>
                     </div>
                 </div>
@@ -1453,7 +1465,8 @@ onUnmounted(() => {
                     </div>
 
                     <div class="contenido2">
-                        <span class="numeroTotalProveedores text-h5 text-bold">{{ cumplimientoGeneral }}%</span>
+                        <q-skeleton v-if="cargandoResumen && resumen.total === 0" type="text" width="70px" height="32px" />
+                        <span v-else class="numeroTotalProveedores text-h5 text-bold">{{ cumplimientoGeneral }}%</span>
                         <span class="porcentajeMensual text-grey-5">Requiere atención inmediata</span>
                     </div>
                 </div>
@@ -1521,6 +1534,18 @@ onUnmounted(() => {
                         separator="horizontal"
                         class="tabla-diseno"
                     >
+
+                        <template v-slot:loading>
+                            <div class="full-width q-pa-sm">
+                                <q-skeleton
+                                    v-for="n in 8"
+                                    :key="n"
+                                    type="rect"
+                                    height="38px"
+                                    class="q-mb-sm"
+                                />
+                            </div>
+                        </template>
                         <!-- Personalizar columna Razón Social -->
                         <template v-slot:body-cell-RazonSocial="props">
                             <q-td :props="props">
@@ -2085,6 +2110,20 @@ onUnmounted(() => {
                                 <div class="col-12 col-md-3">
                                     <q-input filled readonly v-model="formDataView.TarifaICA" label="Tarifa ICA (%)" dense />
                                 </div> -->
+                            </div>
+
+                            <q-separator class="q-my-md" v-if="esAdmin || esOficialCumplimiento" />
+                            <div v-if="esAdmin || esOficialCumplimiento" class="q-mb-md">
+                                <p class="text-subtitle1 text-primary q-mb-sm text-weight-bold">Comentario interno</p>
+                                <q-input
+                                    :model-value="formDataView.comentarioAprobacion || 'Sin comentario'"
+                                    filled
+                                    readonly
+                                    type="textarea"
+                                    autogrow
+                                    label="Comentario / observaciones"
+                                    hint="Visible solo para Oficial de Cumplimiento y Administrador."
+                                />
                             </div>
 
                             <q-separator class="q-my-md" />

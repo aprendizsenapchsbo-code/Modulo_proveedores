@@ -19,7 +19,8 @@ const esOficialCumplimiento = computed(() => usuarioStore.rol === ROLES.OFICIAL_
 const evaluaciones = ref([]);
 const loadingAprobar = ref(false);
 const loadingRechazar = ref(false);
-const loading = computed(() => loadingAprobar.value || loadingRechazar.value);
+const loadingSolicitarCambios = ref(false);
+const loading = computed(() => loadingAprobar.value || loadingRechazar.value || loadingSolicitarCambios.value);
 const comentario = ref('');
 const archivoEvaluacionRiesgos = ref(null);
 
@@ -94,6 +95,11 @@ const puedeConfirmarRechazo = computed(() => {
     return true;
 });
 
+const puedeConfirmarSolicitudCambios = computed(() => {
+    if (loading.value) return false;
+    return String(comentario.value || '').trim().length > 0;
+});
+
 async function enviarDecision(tipo) {
     const razonSocial = route.params.razonSocial;
     if (!razonSocial) {
@@ -103,10 +109,6 @@ async function enviarDecision(tipo) {
 
     if (tipo === 'rechazar') {
         const comentarioTexto = String(comentario.value || '').trim();
-        if (!comentarioTexto) {
-            errorNotify('Debe ingresar un comentario con el motivo del rechazo');
-            return;
-        }
         loadingRechazar.value = true;
         try {
             const url = `api/proveedor/rechazar/pre-registro/${encodeURIComponent(razonSocial)}`;
@@ -122,6 +124,26 @@ async function enviarDecision(tipo) {
         return;
     }
 
+    if (tipo === 'solicitar-cambios') {
+        const comentarioTexto = String(comentario.value || '').trim();
+        if (!comentarioTexto) {
+            errorNotify('Debe ingresar un comentario para solicitar cambios');
+            return;
+        }
+        loadingSolicitarCambios.value = true;
+        try {
+            const url = `api/proveedor/solicitar-cambios/pre-registro/${encodeURIComponent(razonSocial)}`;
+            const response = await apiClient.post(url, { comentario: comentarioTexto });
+            exitoNotify(response.data?.msg || 'Solicitud de cambios enviada');
+            await router.push('/dashboard');
+        } catch (error) {
+            errorNotify(error.response?.data?.msg || 'Error al solicitar cambios');
+        } finally {
+            loadingSolicitarCambios.value = false;
+        }
+        return
+    }
+
     // Aprobar
     const resultado = validarDocumentos();
     if (!resultado.valido) {
@@ -129,7 +151,7 @@ async function enviarDecision(tipo) {
         return;
     }
     if (!resultado.aprobar) {
-        errorNotify('No todos los documentos cumplen. Si no se aprueba, debe rechazar el registro con comentario.');
+        errorNotify('No todos los documentos cumplen. Si no se aprueba, debe solicitar cambios o rechazar el registro');
         return;
     }
 
@@ -161,6 +183,11 @@ async function enviarDecision(tipo) {
 
 function procesarAprobacion() {
     enviarDecision('aprobar');
+}
+
+
+function procesarSolicitudCambios() {
+    enviarDecision('solicitar-cambios')
 }
 
 function procesarRechazo() {
@@ -288,9 +315,25 @@ const descargarDocumento = async (nombre) => {
             </q-badge>
         </div>
 
-        <div v-if="aprobarPreRegistro.loading" class="text-center">
-            <span><q-spinner-tail color="blue-grey" /></span>
-            <p>Cargando datos...</p>
+        <div v-if="aprobarPreRegistro.loading" class="q-mt-md" style="max-width: 90%; margin: 0 auto;">
+            <q-skeleton type="text" width="30%" height="28px" class="q-mb-md" />
+
+            <q-skeleton type="text" width="220px" class="q-mb-sm" />
+            <div class="row q-col-gutter-md q-mb-md">
+                <div class="col-12 col-md-4"><q-skeleton type="QInput" /></div>
+                <div class="col-12 col-md-2"><q-skeleton type="QInput" /></div>
+                <div class="col-12 col-md-6"><q-skeleton type="QInput" /></div>
+            </div>
+            <div class="row q-col-gutter-md q-mb-md">
+                <div class="col-12 col-md-6"><q-skeleton type="QInput" /></div>
+                <div class="col-12 col-md-6"><q-skeleton type="QInput" /></div>
+            </div>
+
+            <q-skeleton type="text" width="260px" class="q-mb-sm q-mt-lg" />
+            <q-skeleton type="rect" height="110px" class="q-mb-md" />
+
+            <q-skeleton type="text" width="220px" class="q-mb-sm" />
+            <q-skeleton type="rect" height="140px" />
         </div>
 
         <div v-else-if="aprobarPreRegistro.error" class="text-center">
@@ -705,7 +748,7 @@ const descargarDocumento = async (nombre) => {
                     autogrow
                     maxlength="1000"
                     label="Comentario / observaciones"
-                    hint="Opcional. Si lo ingresas, se incluirá en la notificación"
+                    hint="Opcional para aprobar/rechazar. Obligatorio para solicitar cambios."
                 />
             </div>
 
@@ -714,7 +757,8 @@ const descargarDocumento = async (nombre) => {
                     <q-icon name="info" color="primary" />
                 </template>
                 <div><strong>Aprobar:</strong> exige adjuntar "Evaluación de Riesgos" y que todos los documentos cumplan.</div>
-                <div><strong>Rechazar:</strong> el comentario es opcional.</div>
+                <div><strong>Solicitar cambios:</strong> requiere comentario y envía correo al proveedor con el motivo.</div>
+                <div><strong>Rechazar:</strong> marca el registro como inactivo (sin envío de correo). Comentario opcional.</div>
             </q-banner>
 
             <div v-if="esOficialCumplimiento" class="q-mb-md" style="display: flex; justify-content: space-evenly; gap: 12px; flex-wrap: wrap;">
@@ -725,6 +769,15 @@ const descargarDocumento = async (nombre) => {
                     :loading="loadingAprobar"
                     :disable="!puedeConfirmarAprobacion"
                     @click="procesarAprobacion"
+                />
+                <q-btn
+                    label="Solicitar cambios"
+                    color="warning"
+                    text-color="dark"
+                    icon="rate_review"
+                    :loading="loadingSolicitarCambios"
+                    :disable="!puedeConfirmarSolicitudCambios"
+                    @click="procesarSolicitudCambios"
                 />
                 <q-btn
                     label="Rechazar"
